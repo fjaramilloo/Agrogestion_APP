@@ -81,6 +81,7 @@ export default function Inventory() {
     const [showCapitalModal, setShowCapitalModal] = useState(false);
     const [capitalInvertido, setCapitalInvertido] = useState('');
     const [precioVentaPromedio, setPrecioVentaPromedio] = useState(0);
+    const [participacionInversionista, setParticipacionInversionista] = useState(0.4);
 
     const { modoCampo, isOnline } = useConnection();
 
@@ -158,7 +159,7 @@ export default function Inventory() {
             const [configRes, animalesRes, ultimosPesajesRes, potsRes, propRes] = await Promise.all([
                 supabase
                     .from('configuracion_kpi')
-                    .select('umbral_alto_gmp, umbral_medio_gmp, precio_venta_promedio')
+                    .select('umbral_alto_gmp, umbral_medio_gmp, precio_venta_promedio, participacion_utilidad')
                     .eq('id_finca', fincaId)
                     .single(),
                 fetchAllSupabasePages((from, to, signal) => {
@@ -204,6 +205,10 @@ export default function Inventory() {
                 setUmbralAltoGmp(configRes.data.umbral_alto_gmp ?? 20);
                 setUmbralMedioGmp(configRes.data.umbral_medio_gmp ?? 10);
                 setPrecioVentaPromedio(parseFloat(configRes.data.precio_venta_promedio || 0));
+                const partFinca = parseFloat((configRes.data as any).participacion_utilidad);
+                if (!isNaN(partFinca) && partFinca > 0 && partFinca < 1) {
+                    setParticipacionInversionista(1 - partFinca);
+                }
             }
 
             const ultimosPesajesMap = new Map<string, any>();
@@ -856,6 +861,7 @@ export default function Inventory() {
                     umbralMedio={umbralMedioGmp}
                     capitalInvertido={parseFloat(capitalInvertido) || 0}
                     precioVentaPromedio={precioVentaPromedio}
+                    participacionInversionista={participacionInversionista}
                     modoGanancia={modoGanancia}
                 />
             )}

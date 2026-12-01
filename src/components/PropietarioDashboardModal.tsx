@@ -50,6 +50,7 @@ interface PropietarioDashboardProps {
     umbralMedio?: number;
     capitalInvertido?: number;
     precioVentaPromedio?: number;
+    participacionInversionista?: number;
     modoGanancia?: 'GMP' | 'GDP';
 }
 
@@ -67,11 +68,15 @@ export default function PropietarioDashboardModal({
     umbralMedio = 10,
     capitalInvertido = 0,
     precioVentaPromedio = 0,
+    participacionInversionista = 0.4,
     modoGanancia = 'GMP'
 }: PropietarioDashboardProps) {
     const printRef = useRef<HTMLDivElement>(null);
     const [isExporting, setIsExporting] = useState(false);
     const { showAlert } = useFeedback();
+
+    const pctSocio = Math.min(0.99, Math.max(0.01, participacionInversionista));
+    const pctSocioLabel = Math.round(pctSocio * 100);
 
     const getGmpColor = (gmpValue: number) => resolveGmpColor(gmpValue, umbralMedio, umbralAlto);
 
@@ -166,8 +171,8 @@ export default function PropietarioDashboardModal({
                 const utilidadBruta = valorEstimadoAnimal - valorCompra;
                 utilidadBrutaTotal += utilidadBruta;
 
-                // PASO 7: Utilidad del socio (40%)
-                const utilidadSocio = utilidadBruta * 0.40;
+                // PASO 7: Utilidad del socio según configuración de la finca
+                const utilidadSocio = utilidadBruta * pctSocio;
                 utilidadSocioTotal += utilidadSocio;
 
                 // PASO 8 & 9: Rentabilidad mensual del animal
@@ -193,23 +198,28 @@ export default function PropietarioDashboardModal({
 
         const mesesNombres = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
         const datosTendenciaArr = Array.from(mesesGmpMap.entries())
-            .map(([mes, data]) => ({
-                mes,
-                gmp: data.sum / data.count,
-                sortValue: (() => {
-                    const parts = mes.split(' ');
-                    const monthIdx = mesesNombres.findIndex(m => m === parts[0].toLowerCase());
-                    return parseInt(parts[1] || '0') * 100 + (monthIdx >= 0 ? monthIdx : 0);
-                })()
-            }))
+            .map(([mes, data]) => {
+                const gmpProm = data.sum / data.count;
+                return {
+                    mes,
+                    gmp: gmpProm,
+                    valor: Number(toDisplayValue(gmpProm, modoGanancia).toFixed(modoGanancia === 'GDP' ? 0 : 2)),
+                    sortValue: (() => {
+                        const parts = mes.split(' ');
+                        const monthIdx = mesesNombres.findIndex(m => m === parts[0].toLowerCase());
+                        return parseInt(parts[1] || '0') * 100 + (monthIdx >= 0 ? monthIdx : 0);
+                    })()
+                };
+            })
             .sort((a, b) => a.sortValue - b.sortValue);
 
         // PASO 10: Rentabilidad mensual global del portafolio
         const gananciaMensualTotal = totalGananciaDiaria * 30.4;
         const rentabilidadMensualGlobal = capitalInvertido > 0 ? gananciaMensualTotal / capitalInvertido : 0;
 
-        // PASO 11: TEA
-        const tea = Math.pow(1 + rentabilidadMensualGlobal, 12) - 1;
+        // PASO 11: TEA (protegida contra base <= 0 para evitar signos invertidos por exponente par)
+        const baseMensual = 1 + rentabilidadMensualGlobal;
+        const tea = baseMensual > 0 ? Math.pow(baseMensual, 12) - 1 : -1;
 
         return {
             totalAnimales: animales.length,
@@ -230,7 +240,7 @@ export default function PropietarioDashboardModal({
                 tea
             }
         };
-    }, [animales, capitalInvertido, precioVentaPromedio]);
+    }, [animales, capitalInvertido, precioVentaPromedio, pctSocio, modoGanancia]);
 
     const handleDownloadPdf = async () => {
         if (!printRef.current) return;
@@ -397,10 +407,10 @@ export default function PropietarioDashboardModal({
                                             {!isExporting && (
                                             <RechartsTooltip 
                                                 contentStyle={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)', color: 'var(--text-main)', borderRadius: '8px' }}
-                                                formatter={(value: any) => [`${toDisplayValue(Number(value), modoGanancia).toFixed(modoGanancia === 'GDP' ? 0 : 2)} ${getUnidadLabel(modoGanancia)}`, getModoLabel(modoGanancia)]}
+                                                formatter={(value: any) => [`${Number(value).toFixed(modoGanancia === 'GDP' ? 0 : 2)} ${getUnidadLabel(modoGanancia)}`, getModoLabel(modoGanancia)]}
                                             />
                                             )}
-                                            <Line type="monotone" dataKey="gmp" stroke="var(--primary)" strokeWidth={3} dot={{r: 4, fill: 'var(--primary)'}} />
+                                            <Line type="monotone" dataKey="valor" stroke="var(--primary)" strokeWidth={3} dot={{r: 4, fill: 'var(--primary)'}} />
                                         </LineChart>
                                     </ResponsiveContainer>
                                 ) : (
@@ -499,7 +509,7 @@ export default function PropietarioDashboardModal({
                                         {formatCOP(Math.round(financiero.utilidadBrutaTotal))}
                                     </div>
                                     <div style={{ fontSize: '0.7rem', color: theme.textMuted, marginTop: '2px' }}>
-                                        Participación socio (40%): {formatCOP(Math.round(financiero.utilidadSocioTotal))}
+                                        Participación socio ({pctSocioLabel}%): {formatCOP(Math.round(financiero.utilidadSocioTotal))}
                                     </div>
                                 </div>
                             </div>
@@ -532,7 +542,7 @@ export default function PropietarioDashboardModal({
                             </div>
                             
                             <div style={{ marginTop: '8px', fontSize: '0.7rem', color: theme.textMuted, fontStyle: 'italic', textAlign: 'center' }}>
-                                * Los pesos estimados se calculan con la tasa histórica estabilizada (acotada por madurez fisiológica y con límite de 180 días sin pesar). La rentabilidad es sobre la participación del 40% del socio, con base en el capital invertido declarado.
+                                * Los pesos estimados se calculan con la tasa histórica estabilizada (acotada por madurez fisiológica y con límite de 180 días sin pesar). La rentabilidad es sobre la participación del {pctSocioLabel}% del socio, con base en el capital invertido declarado.
                             </div>
                         </>
                     )}
