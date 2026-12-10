@@ -29,6 +29,11 @@ export default function RainfallChartsSection({
 }: RainfallChartsSectionProps) {
     const [tabGrafica, setTabGrafica] = useState<string>(TAB_MENSUAL);
 
+    const formatRainfallTooltip = (value: unknown): [string, string] => {
+        const raw = Array.isArray(value) ? value[0] : value;
+        return [`${String(raw ?? 0)} mm`, 'Lluvia'];
+    };
+
     const tooltipStyle = {
         backgroundColor: 'var(--bg-elevated)',
         border: '1px solid var(--border-strong)',
@@ -129,7 +134,7 @@ export default function RainfallChartsSection({
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="name" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-tick)', fontSize: 12 }} />
                         <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-tick)', fontSize: 12 }} unit=" mm" />
-                        <Tooltip contentStyle={tooltipStyle} formatter={(v: number | undefined) => [`${v ?? 0} mm`, 'Lluvia']} />
+                        <Tooltip contentStyle={tooltipStyle} formatter={formatRainfallTooltip} />
                         <Bar dataKey="mm" name="Lluvia (mm)" radius={[4, 4, 0, 0]}
                             fill="url(#barGradient)" />
                         <defs>
@@ -148,7 +153,7 @@ export default function RainfallChartsSection({
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="name" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-tick)', fontSize: 10 }} interval="preserveStartEnd" />
                         <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-tick)', fontSize: 12 }} unit=" mm" />
-                        <Tooltip contentStyle={tooltipStyle} formatter={(v: number | undefined) => [`${v ?? 0} mm`, 'Lluvia']} />
+                        <Tooltip contentStyle={tooltipStyle} formatter={formatRainfallTooltip} />
                         <ReferenceLine y={umbralEfectivoMm} stroke="var(--success)" strokeDasharray="4 4"
                             label={{ value: `Efectiva (${umbralEfectivoMm}mm)`, fill: 'var(--success)', fontSize: 11 }} />
                         <Bar dataKey="mm" name="Lluvia (mm)" radius={[3, 3, 0, 0]} fill={theme === 'light' ? '#0284c7' : '#60a5fa'} />
