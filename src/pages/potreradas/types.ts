@@ -35,6 +35,9 @@ export interface AnimalPotrero {
     pesoIngresoEtapa?: number | null;
     peso_compra?: number | null;
     peso_ingreso?: number | null;
+    fecha_ingreso?: string | null;
+    fecha_ingreso_ceba?: string | null;
+    peso_ingreso_ceba?: number | null;
     pesajesFiltrados?: { [fecha: string]: number };
     hasCalculatedGmp?: boolean;
     etapa?: string;

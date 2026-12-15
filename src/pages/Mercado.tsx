@@ -6,7 +6,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { CheckCircle2, ArrowRight, AlertTriangle, RotateCcw, X, MapPin, ArrowUpDown } from 'lucide-react';
 import { getLocalIsoDate, formatLocalDate } from '../utils/dateUtils';
-import { calcularDiasEntreFechas } from '../utils/ganancia';
+import { calcularDiasEntreFechas, resolverDatosIngresoCeba } from '../utils/ganancia';
 import './MercadoPages.css';
 
 interface AnimalMercado {
@@ -253,23 +253,37 @@ export default function Mercado() {
 
             const ids = Array.from(animalesSeleccionados);
 
-            // 2. Actualizar los animales: cambiar etapa a ceba, asignar potrerada, potrero (si existe) y fecha_ingreso_ceba
+            // 2. Actualizar los animales: cambiar etapa a ceba, asignar potrerada, potrero (si existe) y ancla de ceba consistente con su último peso
             const hoyCeba = getLocalIsoDate();
-            const updatePayload: any = {
-                etapa: 'ceba',
-                id_potrerada: targetPotreradaId,
-                ok_ceba: false,
-                fecha_ingreso_ceba: hoyCeba
-            };
-            if (targetPotreroId) {
-                updatePayload.id_potrero_actual = targetPotreroId;
-            }
-            const { error: errUpdate } = await supabase
-                .from('animales')
-                .update(updatePayload)
-                .in('id', ids);
-
-            if (errUpdate) throw new Error('Error al actualizar animales: ' + errUpdate.message);
+            const updateResults = await Promise.all(
+                ids.map(id => {
+                    const anim = animales.find(a => a.id === id);
+                    const cebaPatch = resolverDatosIngresoCeba({
+                        etapaActual: anim?.etapa || 'levante',
+                        etapaDestino: 'ceba',
+                        fechaIngreso: anim?.fecha_ingreso,
+                        pesoIngreso: anim?.peso_ingreso ?? anim?.peso_compra,
+                        fechaUltimoPesaje: anim?.fecha_ultimo_peso,
+                        pesoActual: anim?.ultimo_peso,
+                        fechaTransicion: hoyCeba,
+                    });
+                    const updatePayload: any = {
+                        etapa: 'ceba',
+                        id_potrerada: targetPotreradaId,
+                        ok_ceba: false,
+                        ...cebaPatch,
+                    };
+                    if (targetPotreroId) {
+                        updatePayload.id_potrero_actual = targetPotreroId;
+                    }
+                    return supabase
+                        .from('animales')
+                        .update(updatePayload)
+                        .eq('id', id);
+                })
+            );
+            const failedUpdate = updateResults.find(r => r.error);
+            if (failedUpdate?.error) throw new Error('Error al actualizar animales: ' + failedUpdate.error.message);
 
             setShowModal(false);
             setMsjExito(`¡${ids.length} animales asignados exitosamente a "${nombreResult}" en etapa Ceba!`);

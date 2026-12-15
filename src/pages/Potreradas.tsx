@@ -21,9 +21,9 @@ import {
     calcularFallbackGmpPorEtapa,
     calcularPesoEstimadoHoy,
     getConfianzaPeso,
-    normalizarPesajesDesc
+    normalizarPesajesDesc,
+    resolverDatosIngresoCeba
 } from '../utils/ganancia';
-import { getLocalIsoDate } from '../utils/dateUtils';
 import PotreradaManageAnimalsModal from './potreradas/PotreradaManageAnimalsModal';
 import PotreradaDetailModal from './potreradas/PotreradaDetailModal';
 import PotreradaMoveAnimalsModal from './potreradas/PotreradaMoveAnimalsModal';
@@ -186,7 +186,14 @@ export default function Potreradas() {
                     id_potrerada: a.id_potrerada,
                     potreradaNombre: a.potreradas?.nombre,
                     pesoActual: firstReg ? firstReg.peso : (a.peso_compra ?? a.peso_ingreso),
-                    estado: a.estado
+                    estado: a.estado,
+                    etapa: a.etapa,
+                    peso_ingreso: a.peso_ingreso,
+                    peso_compra: a.peso_compra,
+                    fecha_ingreso: a.fecha_ingreso,
+                    fecha_ingreso_ceba: a.fecha_ingreso_ceba,
+                    peso_ingreso_ceba: a.peso_ingreso_ceba,
+                    fechaUltimoPesaje: firstReg ? firstReg.fecha : a.fecha_ingreso
                 };
             });
 
@@ -446,8 +453,12 @@ export default function Potreradas() {
                 gmpAcumulado,
                 fechaIngresoEtapa,
                 pesoIngresoEtapa,
+                etapa: a.etapa,
+                fecha_ingreso: a.fecha_ingreso,
                 peso_ingreso: a.peso_ingreso,
                 peso_compra: a.peso_compra,
+                fecha_ingreso_ceba: a.fecha_ingreso_ceba,
+                peso_ingreso_ceba: a.peso_ingreso_ceba,
                 pesajesFiltrados: pesajesMap,
                 hasCalculatedGmp,
                 fechaUltimoPesaje: (tienePesajePosterior && lastP) ? lastP.fecha : (fechaIngresoEtapa || a.fecha_ingreso || null)
@@ -628,17 +639,21 @@ export default function Potreradas() {
             if (error) throw error;
 
             if (newEtapa !== editingPotrerada.etapa) {
+                const etapaDestino = newEtapa === 'cría' ? 'cria' : newEtapa;
                 const animalsInPotrerada = animalesFinca.filter(a => a.id_potrerada === editingPotrerada.id && a.estado === 'activo');
                 if (animalsInPotrerada.length > 0) {
                     const updatePromises = animalsInPotrerada.map(a => {
-                        const animalData: any = { etapa: newEtapa, ok_ceba: false };
-                        if (newEtapa === 'ceba') {
-                            animalData.fecha_ingreso_ceba = getLocalIsoDate();
-                            animalData.peso_ingreso_ceba = a.pesoActual;
-                        } else if (editingPotrerada.etapa === 'ceba') {
-                            animalData.fecha_ingreso_ceba = null;
-                            animalData.peso_ingreso_ceba = null;
-                        }
+                        const cebaPatch = resolverDatosIngresoCeba({
+                            etapaActual: a.etapa || editingPotrerada.etapa,
+                            etapaDestino,
+                            fechaIngreso: a.fecha_ingreso,
+                            pesoIngreso: a.peso_ingreso ?? a.peso_compra,
+                            fechaIngresoCebaActual: a.fecha_ingreso_ceba,
+                            pesoIngresoCebaActual: a.peso_ingreso_ceba,
+                            fechaUltimoPesaje: a.fechaUltimoPesaje,
+                            pesoActual: a.pesoActual,
+                        });
+                        const animalData: any = { etapa: etapaDestino, ok_ceba: false, ...cebaPatch };
                         return supabase.from('animales').update(animalData).eq('id', a.id);
                     });
 

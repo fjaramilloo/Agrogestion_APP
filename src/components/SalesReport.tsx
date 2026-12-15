@@ -6,6 +6,7 @@ import {
     getModoLabel,
     calcularDiasEntreFechas,
     getGmpColor,
+    calcularResumenGmpVenta,
 } from '../utils/ganancia';
 import { ReportPrintShell } from './ReportPrintShell';
 import { splitIntoColumns } from '../utils/exportPdf';
@@ -54,52 +55,21 @@ export default function SalesReport({ fincaNombre, fechaVenta, animales, comprad
         Math.max(0, calcularDiasEntreFechas(inicio, fin));
 
     // Cálculos avanzados de GMP por etapas
-    let sumGMPLevante = 0, countGMPLevante = 0;
-    let sumGMPCeba = 0, countGMPCeba = 0;
-    let sumGMPTotal = 0, countGMPTotal = 0;
-    let sumDiasFinca = 0;
-
-    animales.forEach(a => {
-        const pesoSalida = parseDecimalInput(a.peso_salida) || 0;
-        const fSalida = fechaVenta;
-        const fIngreso = a.fecha_ingreso;
-        const fInicioCeba = a.fecha_inicio_ceba;
-        const pIngreso = a.peso_ingreso || 0;
-        const pInicioCeba = a.peso_inicio_ceba || 0;
-
-        // 1. GMP Levante
-        if (fIngreso && fInicioCeba && fIngreso !== fInicioCeba && pInicioCeba > pIngreso) {
-            const diasLev = calcularDias(fIngreso, fInicioCeba);
-            if (diasLev > 0) {
-                sumGMPLevante += ((pInicioCeba - pIngreso) / diasLev) * 30;
-                countGMPLevante++;
-            }
-        }
-
-        // 2. GMP Ceba
-        if (fInicioCeba && pInicioCeba > 0) {
-            const diasCeba = calcularDias(fInicioCeba, fSalida);
-            if (diasCeba > 0) {
-                sumGMPCeba += ((pesoSalida - pInicioCeba) / diasCeba) * 30;
-                countGMPCeba++;
-            }
-        }
-
-        // 3. GMP Total
-        if (fIngreso && pIngreso > 0) {
-            const diasTotal = calcularDias(fIngreso, fSalida);
-            if (diasTotal > 0) {
-                sumGMPTotal += ((pesoSalida - pIngreso) / diasTotal) * 30;
-                countGMPTotal++;
-                sumDiasFinca += diasTotal;
-            }
-        }
-    });
-
-    const gmpLevanteFinal = countGMPLevante > 0 ? sumGMPLevante / countGMPLevante : 0;
-    const gmpCebaFinal = countGMPCeba > 0 ? sumGMPCeba / countGMPCeba : 0;
-    const gmpTotalFinal = countGMPTotal > 0 ? sumGMPTotal / countGMPTotal : 0;
-    const promedioMesesFinca = countGMPTotal > 0 ? (sumDiasFinca / countGMPTotal) / 30 : 0;
+    const {
+        gmpLevanteFinal,
+        gmpCebaFinal,
+        gmpTotalFinal,
+        promedioMesesFinca,
+    } = calcularResumenGmpVenta(
+        animales.map(a => ({
+            pesoSalida: parseDecimalInput(a.peso_salida) || 0,
+            fechaIngreso: a.fecha_ingreso,
+            pesoIngreso: a.peso_ingreso,
+            fechaInicioCeba: a.fecha_inicio_ceba,
+            pesoInicioCeba: a.peso_inicio_ceba,
+        })),
+        fechaVenta
+    );
 
     const porMarca = animales.reduce((acc: any, a) => {
         const marca = a.propietario || 'No definida';

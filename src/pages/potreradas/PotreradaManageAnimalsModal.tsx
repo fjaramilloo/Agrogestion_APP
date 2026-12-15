@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Users, Search, Plus, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
-import { getLocalIsoDate } from '../../utils/dateUtils';
 import { getActivePotreroIdForPotrerada } from '../../utils/potreroHelpers';
+import { resolverDatosIngresoCeba } from '../../utils/ganancia';
 import type { AnimalPotrero, Potrerada } from './types';
 
 interface PotreradaManageAnimalsModalProps {
@@ -55,21 +55,23 @@ export default function PotreradaManageAnimalsModal({
             const animalObj = animalesFinca.find(a => a.id === animalId);
             const targetPotreroId = await getActivePotreroIdForPotrerada(supabase, managingPotrerada.id);
             const etapaLote = managingPotrerada.etapa === 'cría' ? 'cria' : managingPotrerada.etapa;
+            const cebaPatch = resolverDatosIngresoCeba({
+                etapaActual: animalObj?.etapa,
+                etapaDestino: etapaLote,
+                fechaIngreso: animalObj?.fecha_ingreso,
+                pesoIngreso: animalObj?.peso_ingreso ?? animalObj?.peso_compra,
+                fechaIngresoCebaActual: animalObj?.fecha_ingreso_ceba,
+                pesoIngresoCebaActual: animalObj?.peso_ingreso_ceba,
+                fechaUltimoPesaje: animalObj?.fechaUltimoPesaje,
+                pesoActual: animalObj?.pesoActual,
+            });
             const updatePayload: any = {
                 id_potrerada: managingPotrerada.id,
                 id_potrero_actual: targetPotreroId,
                 etapa: etapaLote,
-                ok_ceba: false
+                ok_ceba: false,
+                ...cebaPatch,
             };
-            if (etapaLote === 'ceba') {
-                updatePayload.fecha_ingreso_ceba = getLocalIsoDate();
-                if (animalObj?.pesoActual && animalObj.pesoActual > 0) {
-                    updatePayload.peso_ingreso_ceba = Math.round(animalObj.pesoActual);
-                }
-            } else {
-                updatePayload.fecha_ingreso_ceba = null;
-                updatePayload.peso_ingreso_ceba = null;
-            }
             const { error } = await supabase
                 .from('animales')
                 .update(updatePayload)

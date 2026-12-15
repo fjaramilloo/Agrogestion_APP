@@ -690,3 +690,150 @@ export function calcularMetricasMapaPotreradas(
     return result;
 }
 
+export interface CebaTransitionInput {
+    etapaActual?: string | null;
+    etapaDestino?: string | null;
+    fechaIngreso?: string | null;
+    pesoIngreso?: number | null;
+    fechaIngresoCebaActual?: string | null;
+    pesoIngresoCebaActual?: number | null;
+    fechaUltimoPesaje?: string | null;
+    pesoActual?: number | null;
+    fechaTransicion?: string | null;
+}
+
+export interface CebaTransitionPatch {
+    fecha_ingreso_ceba?: string | null;
+    peso_ingreso_ceba?: number | null;
+}
+
+/**
+ * Resuelve los campos `fecha_ingreso_ceba` y `peso_ingreso_ceba` al asignar o mover un animal:
+ * - Si el animal ya estaba en `ceba` y tiene fecha de ingreso a ceba registrada, NO la sobrescribe.
+ * - Al pasar a `ceba`, empareja el `pesoActual` con su fecha real de medición (`fechaUltimoPesaje` o `fechaIngreso`)
+ *   para evitar desfases artificiales entre la fecha y el peso base de ceba.
+ */
+export function resolverDatosIngresoCeba(input: CebaTransitionInput): CebaTransitionPatch {
+    const etapaAct = (input.etapaActual || '').toLowerCase();
+    const etapaDest = (input.etapaDestino || '').toLowerCase();
+
+    if (etapaDest !== 'ceba') {
+        if (etapaAct === 'ceba') {
+            return { fecha_ingreso_ceba: null, peso_ingreso_ceba: null };
+        }
+        return {};
+    }
+
+    const fechaCebaExistente = normalizeDateStr(input.fechaIngresoCebaActual);
+    const pesoCebaExistente = Number(input.pesoIngresoCebaActual || 0);
+    const pesoAct = Number(input.pesoActual || 0);
+    const pesoIng = Number(input.pesoIngreso || 0);
+    const pesoBase = pesoAct > 0 ? Math.round(pesoAct) : (pesoIng > 0 ? Math.round(pesoIng) : null);
+
+    if (etapaAct === 'ceba' && fechaCebaExistente) {
+        if (!(pesoCebaExistente > 0) && pesoBase !== null) {
+            return { peso_ingreso_ceba: pesoBase };
+        }
+        return {};
+    }
+
+    const fechaUltimo = normalizeDateStr(input.fechaUltimoPesaje);
+    const fechaIng = normalizeDateStr(input.fechaIngreso);
+    const fechaTrans = normalizeDateStr(input.fechaTransicion);
+
+    const fechaBase = (pesoAct > 0 && fechaUltimo)
+        ? fechaUltimo
+        : (fechaIng || fechaTrans || getLocalIsoDate());
+
+    const patch: CebaTransitionPatch = { fecha_ingreso_ceba: fechaBase };
+    if (pesoBase !== null) {
+        patch.peso_ingreso_ceba = pesoBase;
+    }
+    return patch;
+}
+
+export const MIN_DIAS_TRAMO_REPORTE_ETAPA = 15;
+export const MAX_GMP_ABS_TRAMO_CORTO = 45;
+
+export interface VentaAnimalGmpInput {
+    pesoSalida: number;
+    fechaIngreso?: string | null;
+    pesoIngreso?: number | null;
+    fechaInicioCeba?: string | null;
+    pesoInicioCeba?: number | null;
+}
+
+export interface ResumenGmpVentaResult {
+    gmpLevanteFinal: number;
+    gmpCebaFinal: number;
+    gmpTotalFinal: number;
+    promedioMesesFinca: number;
+}
+
+/**
+ * Calcula los promedios de GMP por etapa (Levante, Ceba, Total) y meses promedio en finca
+ * para el reporte de venta, excluyendo tramos de etapa extremadamente cortos con tasas
+ * biológicamente imposibles causados por fechas de transición desfasadas.
+ */
+export function calcularResumenGmpVenta(
+    animales: VentaAnimalGmpInput[],
+    fechaVenta: string
+): ResumenGmpVentaResult {
+    let sumGMPLevante = 0;
+    let countGMPLevante = 0;
+    let sumGMPCeba = 0;
+    let countGMPCeba = 0;
+    let sumGMPTotal = 0;
+    let countGMPTotal = 0;
+    let sumDiasFinca = 0;
+
+    for (const a of animales) {
+        const pesoSalida = Number(a.pesoSalida || 0);
+        const fIngreso = normalizeDateStr(a.fechaIngreso);
+        const fInicioCeba = normalizeDateStr(a.fechaInicioCeba);
+        const pIngreso = Number(a.pesoIngreso || 0);
+        const pInicioCeba = Number(a.pesoInicioCeba || 0);
+
+        if (fIngreso && fInicioCeba && fIngreso !== fInicioCeba && pInicioCeba > pIngreso) {
+            const diasLev = Math.max(0, calcularDiasEntreFechas(fIngreso, fInicioCeba));
+            if (diasLev > 0) {
+                const gmpLev = ((pInicioCeba - pIngreso) / diasLev) * 30;
+                const esOutlierCorto = diasLev < MIN_DIAS_TRAMO_REPORTE_ETAPA && Math.abs(gmpLev) > MAX_GMP_ABS_TRAMO_CORTO;
+                if (!esOutlierCorto) {
+                    sumGMPLevante += gmpLev;
+                    countGMPLevante++;
+                }
+            }
+        }
+
+        if (fInicioCeba && pInicioCeba > 0) {
+            const diasCeba = Math.max(0, calcularDiasEntreFechas(fInicioCeba, fechaVenta));
+            if (diasCeba > 0) {
+                const gmpCeba = ((pesoSalida - pInicioCeba) / diasCeba) * 30;
+                const esOutlierCorto = diasCeba < MIN_DIAS_TRAMO_REPORTE_ETAPA && Math.abs(gmpCeba) > MAX_GMP_ABS_TRAMO_CORTO;
+                if (!esOutlierCorto) {
+                    sumGMPCeba += gmpCeba;
+                    countGMPCeba++;
+                }
+            }
+        }
+
+        if (fIngreso && pIngreso > 0) {
+            const diasTotal = Math.max(0, calcularDiasEntreFechas(fIngreso, fechaVenta));
+            if (diasTotal > 0) {
+                sumGMPTotal += ((pesoSalida - pIngreso) / diasTotal) * 30;
+                countGMPTotal++;
+                sumDiasFinca += diasTotal;
+            }
+        }
+    }
+
+    return {
+        gmpLevanteFinal: countGMPLevante > 0 ? sumGMPLevante / countGMPLevante : 0,
+        gmpCebaFinal: countGMPCeba > 0 ? sumGMPCeba / countGMPCeba : 0,
+        gmpTotalFinal: countGMPTotal > 0 ? sumGMPTotal / countGMPTotal : 0,
+        promedioMesesFinca: countGMPTotal > 0 ? (sumDiasFinca / countGMPTotal) / 30 : 0,
+    };
+}
+
+

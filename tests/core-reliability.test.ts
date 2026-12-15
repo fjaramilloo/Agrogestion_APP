@@ -13,6 +13,8 @@ import {
   esPesajePosteriorAIngreso,
   calcularGmpUltimoPeriodo,
   calcularPesoEstimadoHoy,
+  resolverDatosIngresoCeba,
+  calcularResumenGmpVenta,
 } from '../src/utils/ganancia';
 import { calculateWeighingHistoryChain } from '../src/utils/gananciaRecalculator';
 
@@ -116,4 +118,67 @@ test('calcularGmpUltimoPeriodo y estimación zootécnica ignoran pesajes del mis
   });
   assert.ok(est.pesoEstimado >= 255);
   assert.equal(est.pesoActual, 255);
+});
+
+test('resolverDatosIngresoCeba protege animales ya en ceba y alinea fecha con último peso al transicionar', () => {
+  // Animal ya en ceba con fecha registrada: no debe sobrescribir ni fecha ni peso
+  const yaEnCeba = resolverDatosIngresoCeba({
+    etapaActual: 'ceba',
+    etapaDestino: 'ceba',
+    fechaIngreso: '2025-12-27',
+    pesoIngreso: 436,
+    fechaIngresoCebaActual: '2025-12-27',
+    pesoIngresoCebaActual: 436,
+    fechaUltimoPesaje: '2025-12-27',
+    pesoActual: 436,
+    fechaTransicion: '2026-12-09',
+  });
+  assert.deepEqual(yaEnCeba, {});
+
+  // Animal que pasa de levante a ceba: empareja el pesoActual con la fecha real de ese pesaje
+  const pasaACeba = resolverDatosIngresoCeba({
+    etapaActual: 'levante',
+    etapaDestino: 'ceba',
+    fechaIngreso: '2025-09-17',
+    pesoIngreso: 319,
+    fechaUltimoPesaje: '2026-11-19',
+    pesoActual: 430,
+    fechaTransicion: '2026-12-09',
+  });
+  assert.deepEqual(pasaACeba, {
+    fecha_ingreso_ceba: '2026-11-19',
+    peso_ingreso_ceba: 430,
+  });
+
+  // Animal devuelto de ceba a levante: limpia campos de ceba
+  const saleDeCeba = resolverDatosIngresoCeba({
+    etapaActual: 'ceba',
+    etapaDestino: 'levante',
+  });
+  assert.deepEqual(saleDeCeba, {
+    fecha_ingreso_ceba: null,
+    peso_ingreso_ceba: null,
+  });
+});
+
+test('calcularResumenGmpVenta excluye tramos cortos extremos por fecha de ceba desfasada', () => {
+  const resumen = calcularResumenGmpVenta([
+    {
+      pesoSalida: 544,
+      fechaIngreso: '2025-08-20',
+      pesoIngreso: 361,
+      fechaInicioCeba: '2025-08-20',
+      pesoInicioCeba: 361,
+    },
+    {
+      pesoSalida: 560,
+      fechaIngreso: '2025-12-27',
+      pesoIngreso: 436,
+      fechaInicioCeba: '2026-12-09', // 4 días antes -> 930 kg/mes, debe excluirse
+      pesoInicioCeba: 436,
+    },
+  ], '2026-12-13');
+
+  assert.ok(Math.abs(resumen.gmpCebaFinal - 11.4375) < 0.01);
+  assert.ok(Math.abs(resumen.gmpTotalFinal - 11.0179) < 0.01);
 });

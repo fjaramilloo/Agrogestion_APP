@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getLocalIsoDate, MIN_GANADO_DATE, getGanadoDateError } from '../../utils/dateUtils';
 import { getActivePotreroIdForPotrerada } from '../../utils/potreroHelpers';
+import { resolverDatosIngresoCeba } from '../../utils/ganancia';
 import type { Potrerada, PotreradaDetailData } from './types';
 
 interface PotreradaMoveAnimalsModalProps {
@@ -83,18 +84,26 @@ export default function PotreradaMoveAnimalsModal({
             const targetPotreroId = await getActivePotreroIdForPotrerada(supabase, targetPotreradaId);
 
             if (targetPot) {
+                const etapaDestino = targetPot.etapa === 'cría' ? 'cria' : targetPot.etapa;
                 const updates = ids.map(id => {
                     const animal = detailData.animales.find(a => a.id === id);
+                    const cebaPatch = resolverDatosIngresoCeba({
+                        etapaActual: animal?.etapa || detailData.potrerada.etapa,
+                        etapaDestino,
+                        fechaIngreso: animal?.fecha_ingreso,
+                        pesoIngreso: animal?.peso_ingreso ?? animal?.peso_compra,
+                        fechaIngresoCebaActual: animal?.fecha_ingreso_ceba,
+                        pesoIngresoCebaActual: animal?.peso_ingreso_ceba,
+                        fechaUltimoPesaje: animal?.fechaUltimoPesaje,
+                        pesoActual: animal?.pesoActual,
+                        fechaTransicion: moveDate,
+                    });
                     const payload: any = {
                         id_potrerada: targetPotreradaId,
                         id_potrero_actual: targetPotreroId,
-                        etapa: targetPot.etapa
+                        etapa: etapaDestino,
+                        ...cebaPatch,
                     };
-
-                    if (targetPot.etapa === 'ceba' && detailData.potrerada.etapa !== 'ceba') {
-                        payload.fecha_ingreso_ceba = moveDate;
-                        payload.peso_ingreso_ceba = animal?.pesoActual || animal?.peso_compra || animal?.peso_ingreso || null;
-                    }
 
                     return supabase.from('animales').update(payload).eq('id', id);
                 });
