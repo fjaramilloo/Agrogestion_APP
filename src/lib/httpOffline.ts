@@ -1,4 +1,49 @@
 import { localDB, type HttpReadCacheItem, type HttpWriteQueueItem } from './db';
+import { calculateWeighingHistoryChain } from '../utils/ganancia';
+
+interface CachePesajeItem {
+  id?: string;
+  fecha?: string;
+  peso?: number | string;
+  creado_en?: string | null;
+  is_deleted?: boolean | null;
+  peso_anterior?: number;
+  gdp_calculada?: number;
+  gmp_calculada?: number;
+  [key: string]: unknown;
+}
+
+interface CacheAnimalBase {
+  peso_ingreso?: number | string | null;
+  peso_compra?: number | string | null;
+  fecha_ingreso?: string | null;
+}
+
+function recalcularListaPesajesCache<T extends CachePesajeItem>(animal: CacheAnimalBase, lista: T[]): T[] {
+  const activos = (lista || []).filter((p): p is T => Boolean(p) && !p.is_deleted);
+  if (activos.length === 0) return [];
+  const pesoBase = Number(animal?.peso_ingreso ?? animal?.peso_compra ?? 0);
+  const fechaBase = animal?.fecha_ingreso || null;
+  const calculados = calculateWeighingHistoryChain(
+    pesoBase,
+    fechaBase,
+    activos.map((p, idx) => ({
+      id: p.id || `tmp_${idx}`,
+      fecha: String(p.fecha || ''),
+      peso: Number(p.peso || 0),
+      creado_en: p.creado_en ?? null,
+    }))
+  );
+  const porId = new Map(calculados.map(c => [c.id, c]));
+  return activos
+    .map((p, idx) => {
+      const calc = porId.get(p.id || `tmp_${idx}`);
+      return calc
+        ? { ...p, peso: calc.peso, peso_anterior: calc.peso_anterior, gdp_calculada: calc.gdp_calculada, gmp_calculada: calc.gmp_calculada }
+        : p;
+    })
+    .sort((x, y) => String(y.fecha || '').localeCompare(String(x.fecha || '')));
+}
 
 /**
  * CAPA OFFLINE GLOBAL (nivel HTTP)
@@ -759,13 +804,21 @@ async function sincronizarTablasEspecializadas(
           if (cuerpo.is_deleted === true) {
             eliminarIds.push(row.id);
           } else {
-            actualizados.push({
+            const mergedRow = {
               ...row,
               ...cuerpo,
               ...(potNombreNuevo !== undefined ? { potrero_nombre: potNombreNuevo } : {}),
               ...(lotNombreNuevo !== undefined ? { potrerada_nombre: lotNombreNuevo } : {}),
               updated_at: ahora
-            });
+            };
+            if (
+              Array.isArray(mergedRow.registros_pesaje) &&
+              mergedRow.registros_pesaje.length > 0 &&
+              (cuerpo.peso_ingreso !== undefined || cuerpo.fecha_ingreso !== undefined || cuerpo.peso_compra !== undefined)
+            ) {
+              mergedRow.registros_pesaje = recalcularListaPesajesCache(mergedRow, mergedRow.registros_pesaje);
+            }
+            actualizados.push(mergedRow);
           }
         }
         if (eliminarIds.length) await localDB.animalesCache.bulkDelete(eliminarIds);
@@ -798,9 +851,7 @@ async function sincronizarTablasEspecializadas(
             gmp_calculada: p.gmp_calculada ?? (p.gdp_calculada !== undefined ? Number(p.gdp_calculada) * 30 : undefined),
             is_deleted: false
           };
-          const ordenados = [nuevo, ...prevPesajes].sort(
-            (x: any, y: any) => String(y.fecha || '').localeCompare(String(x.fecha || ''))
-          );
+          const ordenados = recalcularListaPesajesCache(cached, [nuevo, ...prevPesajes]);
           const ult = ordenados[0];
           await localDB.animalesCache.update(p.id_animal, {
             registros_pesaje: ordenados,
@@ -819,7 +870,7 @@ async function sincronizarTablasEspecializadas(
         for (const cached of candidatos) {
           const lista = cached.registros_pesaje || [];
           let modifico = false;
-          const actualizada = lista
+          const actualizadaRaw = lista
             .map((p: any) => {
               const coincide = idFiltro ? p.id === idFiltro : true;
               if (!coincide) return p;
@@ -827,9 +878,9 @@ async function sincronizarTablasEspecializadas(
               if (method === 'DELETE' || cuerpo?.is_deleted === true) return null;
               return { ...p, ...cuerpo };
             })
-            .filter(Boolean)
-            .sort((x: any, y: any) => String(y.fecha || '').localeCompare(String(x.fecha || '')));
+            .filter(Boolean);
           if (!modifico) continue;
+          const actualizada = recalcularListaPesajesCache(cached, actualizadaRaw);
           const ult = actualizada[0];
           await localDB.animalesCache.update(cached.id, {
             registros_pesaje: actualizada,

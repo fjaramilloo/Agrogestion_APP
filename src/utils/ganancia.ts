@@ -96,15 +96,51 @@ export function esPesajePosteriorAIngreso(fechaPesaje?: string | null, fechaIngr
     return calcularDiasEntreFechas(fechaIngreso, fechaPesaje) > 0;
 }
 
+export interface PesajeConGananciaInput {
+    fecha?: string | null;
+    peso?: number | string | null;
+    gdp_calculada?: number | string | null;
+    gmp_calculada?: number | string | null;
+}
+
+function resolverGmpPeriodoConReferencia(
+    ultimoPesaje: PesajeConGananciaInput,
+    fechaRef: string,
+    pesoRef: number
+): number | null {
+    if (!ultimoPesaje.fecha) return null;
+    const dias = calcularDiasEntreFechas(fechaRef, ultimoPesaje.fecha);
+    if (dias <= 0 || pesoRef <= 0) return null;
+
+    const pesoUltimo = Number(ultimoPesaje.peso);
+    const gmpGuardada = ultimoPesaje.gmp_calculada;
+    if (gmpGuardada !== null && gmpGuardada !== undefined) {
+        const gmpNum = Number(gmpGuardada);
+        if (gmpNum !== 0 || pesoUltimo === pesoRef) {
+            return gmpNum;
+        }
+    }
+
+    const gdpGuardada = ultimoPesaje.gdp_calculada;
+    if (gdpGuardada !== null && gdpGuardada !== undefined) {
+        const gdpNum = Number(gdpGuardada);
+        if (gdpNum !== 0 || pesoUltimo === pesoRef) {
+            return gdpNum * 30;
+        }
+    }
+
+    return ((pesoUltimo - pesoRef) / dias) * 30;
+}
+
 /**
  * Calcula la GMP del último período (entre el penúltimo y el último pesaje, o desde peso_ingreso si es el 1er pesaje posterior al ingreso).
  * Retorna null si el animal solo tiene el pesaje del día de ingreso o no tiene pesajes.
  */
 export function calcularGmpUltimoPeriodo(
-    ultimoPesaje: any,
+    ultimoPesaje: PesajeConGananciaInput | null | undefined,
     fechaIngreso?: string | null,
     pesoIngreso?: number | null,
-    penultimoPesaje?: any
+    penultimoPesaje?: PesajeConGananciaInput | null
 ): number | null {
     if (!ultimoPesaje || !ultimoPesaje.fecha) return null;
     if (fechaIngreso && !esPesajePosteriorAIngreso(ultimoPesaje.fecha, fechaIngreso)) {
@@ -112,13 +148,13 @@ export function calcularGmpUltimoPeriodo(
     }
 
     if (penultimoPesaje && penultimoPesaje.fecha && esPesajePosteriorAIngreso(ultimoPesaje.fecha, penultimoPesaje.fecha)) {
-        const diasTramo = calcularDiasEntreFechas(penultimoPesaje.fecha, ultimoPesaje.fecha);
-        if (diasTramo > 0 && Number(penultimoPesaje.peso) > 0) {
-            if (ultimoPesaje.gmp_calculada !== null && ultimoPesaje.gmp_calculada !== undefined) {
-                return Number(ultimoPesaje.gmp_calculada);
-            }
-            return ((Number(ultimoPesaje.peso) - Number(penultimoPesaje.peso)) / diasTramo) * 30;
-        }
+        const gmpTramo = resolverGmpPeriodoConReferencia(ultimoPesaje, penultimoPesaje.fecha, Number(penultimoPesaje.peso));
+        if (gmpTramo !== null) return gmpTramo;
+    }
+
+    if (fechaIngreso && pesoIngreso && Number(pesoIngreso) > 0) {
+        const gmpDesdeIngreso = resolverGmpPeriodoConReferencia(ultimoPesaje, fechaIngreso, Number(pesoIngreso));
+        if (gmpDesdeIngreso !== null) return gmpDesdeIngreso;
     }
 
     if (ultimoPesaje.gmp_calculada !== null && ultimoPesaje.gmp_calculada !== undefined) {
@@ -126,13 +162,6 @@ export function calcularGmpUltimoPeriodo(
     }
     if (ultimoPesaje.gdp_calculada !== null && ultimoPesaje.gdp_calculada !== undefined) {
         return Number(ultimoPesaje.gdp_calculada) * 30;
-    }
-
-    if (fechaIngreso && pesoIngreso && Number(pesoIngreso) > 0) {
-        const dias = calcularDiasEntreFechas(fechaIngreso, ultimoPesaje.fecha);
-        if (dias > 0) {
-            return ((Number(ultimoPesaje.peso) - Number(pesoIngreso)) / dias) * 30;
-        }
     }
 
     return null;
@@ -835,5 +864,82 @@ export function calcularResumenGmpVenta(
         promedioMesesFinca: countGMPTotal > 0 ? (sumDiasFinca / countGMPTotal) / 30 : 0,
     };
 }
+
+export interface PesajeCalculado {
+    id: string;
+    id_animal: string;
+    fecha: string;
+    peso: number;
+    gdp_calculada: number;
+    gmp_calculada: number;
+    peso_anterior?: number;
+}
+
+export interface PesajeEntradaRecalculo {
+    id: string;
+    fecha: string;
+    peso: number;
+    creado_en?: string | null;
+}
+
+/**
+ * Calcula en memoria la cadena cronológica de peso_anterior, gdp_calculada y gmp_calculada
+ * partiendo del peso y fecha base de ingreso, alineado con el trigger Postgres `calcular_gdp_al_pesar`.
+ */
+export function calculateWeighingHistoryChain(
+    pesoBaseInicial: number,
+    fechaBaseInicial: string | null | undefined,
+    pesajes: PesajeEntradaRecalculo[]
+): PesajeCalculado[] {
+    const ordenados = [...pesajes].sort((a, b) => {
+        const fa = normalizeDateStr(a.fecha) || '';
+        const fb = normalizeDateStr(b.fecha) || '';
+        if (fa !== fb) return fa.localeCompare(fb);
+        const ca = String(a.creado_en || '');
+        const cb = String(b.creado_en || '');
+        if (ca !== cb) return ca.localeCompare(cb);
+        return String(a.id).localeCompare(String(b.id));
+    });
+
+    const pesajesRecalculados: PesajeCalculado[] = [];
+    let pesoRef = Math.round(Number(pesoBaseInicial || 0));
+    let fechaRef = normalizeDateStr(fechaBaseInicial) || '';
+    let pendingPeso = pesoRef;
+    let pendingFecha = fechaRef;
+
+    for (const p of ordenados) {
+        const pesoActual = Math.round(Number(p.peso));
+        const fechaActual = normalizeDateStr(p.fecha) || p.fecha;
+
+        if (fechaActual !== pendingFecha) {
+            pesoRef = pendingPeso;
+            fechaRef = pendingFecha;
+        }
+
+        const diasDiff = fechaRef ? calcularDiasEntreFechas(fechaRef, fechaActual) : 0;
+        const gananciaKilos = pesoActual - pesoRef;
+
+        const gdp = (diasDiff > 0 && pesoRef > 0)
+            ? parseFloat((gananciaKilos / diasDiff).toFixed(4))
+            : 0;
+        const gmp = parseFloat((gdp * 30).toFixed(4));
+
+        pesajesRecalculados.push({
+            id: p.id,
+            id_animal: '',
+            fecha: p.fecha,
+            peso: pesoActual,
+            peso_anterior: pesoRef,
+            gdp_calculada: gdp,
+            gmp_calculada: gmp
+        });
+
+        pendingPeso = pesoActual;
+        pendingFecha = fechaActual;
+    }
+
+    return pesajesRecalculados;
+}
+
 
 

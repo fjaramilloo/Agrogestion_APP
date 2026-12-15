@@ -120,6 +120,33 @@ test('calcularGmpUltimoPeriodo y estimación zootécnica ignoran pesajes del mis
   assert.equal(est.pesoActual, 255);
 });
 
+test('calcularGmpUltimoPeriodo ignora gmp_calculada=0 desfasada si hubo cambio real de peso', () => {
+  // Caso animal 346-16: ingreso 324 kg (2026-01-01), pesaje 389 kg (2026-11-19), BD traía gmp_calculada=0
+  const gmpDesdeIngreso = calcularGmpUltimoPeriodo(
+    { fecha: '2026-11-19', peso: 389, gdp_calculada: 0, gmp_calculada: 0 },
+    '2026-01-01',
+    324
+  );
+  assert.ok(gmpDesdeIngreso !== null && Math.abs(gmpDesdeIngreso - 6.0559) < 0.01);
+
+  // Caso con penúltimo pesaje y gmp_calculada=0 desfasada
+  const gmpDesdePenultimo = calcularGmpUltimoPeriodo(
+    { fecha: '2026-12-12', peso: 560, gdp_calculada: 0, gmp_calculada: 0 },
+    '2025-03-12',
+    230,
+    { fecha: '2026-06-10', peso: 222 }
+  );
+  assert.ok(gmpDesdePenultimo !== null && Math.abs(gmpDesdePenultimo - 54.8108) < 0.01);
+
+  // Si realmente mantuvo el mismo peso, retorna 0
+  const gmpIgual = calcularGmpUltimoPeriodo(
+    { fecha: '2026-02-01', peso: 350, gdp_calculada: 0, gmp_calculada: 0 },
+    '2026-01-01',
+    350
+  );
+  assert.equal(gmpIgual, 0);
+});
+
 test('resolverDatosIngresoCeba protege animales ya en ceba y alinea fecha con último peso al transicionar', () => {
   // Animal ya en ceba con fecha registrada: no debe sobrescribir ni fecha ni peso
   const yaEnCeba = resolverDatosIngresoCeba({

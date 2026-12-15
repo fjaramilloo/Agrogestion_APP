@@ -1,74 +1,13 @@
 import { localDB } from '../lib/db';
-import { calcularDiasEntreFechas, normalizeDateStr } from './ganancia';
+import {
+    calculateWeighingHistoryChain,
+    type PesajeCalculado,
+    type PesajeEntradaRecalculo,
+} from './ganancia';
 import { isConexionDegradada, isModoCampoActivo } from '../lib/httpOffline';
 
-export interface PesajeCalculado {
-    id: string;
-    id_animal: string;
-    fecha: string;
-    peso: number;
-    gdp_calculada: number;
-    gmp_calculada: number;
-    peso_anterior?: number;
-}
-
-export interface PesajeEntradaRecalculo {
-    id: string;
-    fecha: string;
-    peso: number;
-    creado_en?: string | null;
-}
-
-/**
- * Calcula en memoria la cadena cronológica de peso_anterior, gdp_calculada y gmp_calculada
- * partiendo del peso y fecha base de ingreso.
- */
-export function calculateWeighingHistoryChain(
-    pesoBaseInicial: number,
-    fechaBaseInicial: string | null | undefined,
-    pesajes: PesajeEntradaRecalculo[]
-): PesajeCalculado[] {
-    const ordenados = [...pesajes].sort((a, b) => {
-        const fa = normalizeDateStr(a.fecha) || '';
-        const fb = normalizeDateStr(b.fecha) || '';
-        if (fa !== fb) return fa.localeCompare(fb);
-        const ca = String(a.creado_en || '');
-        const cb = String(b.creado_en || '');
-        if (ca !== cb) return ca.localeCompare(cb);
-        return String(a.id).localeCompare(String(b.id));
-    });
-
-    const pesajesRecalculados: PesajeCalculado[] = [];
-    let pesoAnterior = Number(pesoBaseInicial || 0);
-    let fechaAnterior = normalizeDateStr(fechaBaseInicial) || '';
-
-    for (const p of ordenados) {
-        const pesoActual = Math.round(Number(p.peso));
-        const fechaActual = normalizeDateStr(p.fecha) || p.fecha;
-        const diasDiff = fechaAnterior ? calcularDiasEntreFechas(fechaAnterior, fechaActual) : 0;
-        const gananciaKilos = pesoActual - pesoAnterior;
-
-        const gdp = (diasDiff > 0 && pesoAnterior > 0)
-            ? parseFloat((gananciaKilos / diasDiff).toFixed(4))
-            : 0;
-        const gmp = parseFloat((gdp * 30).toFixed(4));
-
-        pesajesRecalculados.push({
-            id: p.id,
-            id_animal: '',
-            fecha: p.fecha,
-            peso: pesoActual,
-            peso_anterior: pesoAnterior,
-            gdp_calculada: gdp,
-            gmp_calculada: gmp
-        });
-
-        pesoAnterior = pesoActual;
-        fechaAnterior = fechaActual;
-    }
-
-    return pesajesRecalculados;
-}
+export { calculateWeighingHistoryChain };
+export type { PesajeCalculado, PesajeEntradaRecalculo };
 
 async function syncAnimalCacheAfterRecalc(
     animalId: string,
