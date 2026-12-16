@@ -1,16 +1,35 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
-import { fetchAllSupabasePages } from '../lib/supabasePagination';
 import { useAuth } from '../contexts/AuthContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useFeedback } from '../contexts/UiFeedbackContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { localDB, type CompraOfflineQueueItem } from '../lib/db';
+import { useActiveHerdDictionary } from '../hooks/useActiveHerdDictionary';
+import { readTradeDraft, clearTradeDraft, useTradeDraftSync } from '../hooks/useTradeDraft';
+import { type CompraOfflineQueueItem } from '../lib/db';
 import { listarComprasOffline, guardarCompraOffline, limpiarComprasOffline } from '../lib/offlineService';
 import ModalUpsell from '../components/ModalUpsell';
 import { LicenseBlockedBanner } from '../components/LicenseBlockedBanner';
+import TradeStickyBar from '../components/trade/TradeStickyBar';
 import { getLicenseBlockState } from '../utils/licenseUtils';
-import { ShoppingCart, Plus, Trash2, CheckCircle2, Calendar, Wifi, WifiOff, UploadCloud, Info, X } from 'lucide-react';
+import {
+    ShoppingCart,
+    Plus,
+    Trash2,
+    Calendar,
+    Wifi,
+    WifiOff,
+    UploadCloud,
+    Info,
+    X,
+    Calculator,
+    ChevronDown,
+    ChevronUp,
+    Sparkles,
+    RotateCcw,
+    CheckCircle2,
+    UserPlus,
+} from 'lucide-react';
 import PurchaseReport from '../components/PurchaseReport';
 import PurchaseReportSimple from '../components/PurchaseReportSimple';
 import { getLocalIsoDate, MIN_GANADO_DATE, getGanadoDateError } from '../utils/dateUtils';
@@ -30,25 +49,71 @@ interface AnimalCompra {
     etapa?: string;
 }
 
+interface PurchaseDraft {
+    fechaIngreso: string;
+    selectedProveedor: string;
+    selectedPropietario: string;
+    selectedPotrerada: string;
+    observaciones: string;
+    incluirPesoCompra: boolean;
+    pesoCompraTotal: string;
+    animales: AnimalCompra[];
+}
+
+function getErrorMessage(err: unknown, fallback = 'Ocurrió un error inesperado.'): string {
+    if (err instanceof Error && err.message) return err.message;
+    if (typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
+        return (err as { message: string }).message;
+    }
+    return fallback;
+}
+
+function suggestNextTag(tag: string): string {
+    const trimmed = tag.trim();
+    const match = trimmed.match(/^(.*?)(\d+)(\D*)$/);
+    if (!match) return '';
+    const [, prefix, digits, suffix] = match;
+    const nextNum = String(parseInt(digits, 10) + 1).padStart(digits.length, '0');
+    return `${prefix}${nextNum}${suffix}`;
+}
+
 export default function Purchase() {
     const { fincaId, role, userFincas, licenciaInfo, refreshLicencia } = useAuth();
     const { modoCampo, toggleModoCampo, isOnline, syncing, sincronizarTodo } = useConnection();
-    const { confirmAction } = useFeedback();
+    const { confirmAction, promptInput, toast } = useFeedback();
     const isMobile = useIsMobile();
     const { isBloqueado } = getLicenseBlockState(licenciaInfo, true);
+    const { existingTags, lastTags, refreshHerd, addTagsOptimistic } = useActiveHerdDictionary(fincaId, isOnline, modoCampo);
+
+    const draftKey = fincaId ? `agrogestion_draft_compra_${fincaId}` : null;
+
     const [showUpsellModal, setShowUpsellModal] = useState(false);
     const [cantidad, setCantidad] = useState('1');
     const [fechaIngreso, setFechaIngreso] = useState(getLocalIsoDate());
     const [animales, setAnimales] = useState<AnimalCompra[]>([]);
-    const [propietarios, setPropietarios] = useState<{ id: string, nombre: string }[]>([]);
-    const [proveedores, setProveedores] = useState<{ id: string, nombre: string }[]>([]);
+    const [propietarios, setPropietarios] = useState<{ id: string; nombre: string }[]>([]);
+    const [proveedores, setProveedores] = useState<{ id: string; nombre: string }[]>([]);
     const [selectedProveedor, setSelectedProveedor] = useState('');
     const [selectedPropietario, setSelectedPropietario] = useState('');
     const [observaciones, setObservaciones] = useState('');
     const [incluirPesoCompra, setIncluirPesoCompra] = useState(false);
     const [pesoCompraTotal, setPesoCompraTotal] = useState('');
-    const [potreradas, setPotreradas] = useState<{ id: string, nombre: string }[]>([]);
+    const [potreradas, setPotreradas] = useState<{ id: string; nombre: string }[]>([]);
     const [selectedPotrerada, setSelectedPotrerada] = useState('');
+    const [draftRestoredBanner, setDraftRestoredBanner] = useState(false);
+
+    // Control de secciones colapsables para fluidez en móvil
+    const [configExpanded, setConfigExpanded] = useState(true);
+    const [showBulkGenerator, setShowBulkGenerator] = useState(false);
+    const [editingOwnerRow, setEditingOwnerRow] = useState<number | null>(null);
+
+    // Captura rápida 1-a-1 (Modo Manga/Corral)
+    const [quickTag, setQuickTag] = useState('');
+    const [quickWeight, setQuickWeight] = useState('');
+    const [quickOwner, setQuickOwner] = useState('');
+    const [quickCaptureError, setQuickCaptureError] = useState('');
+    const quickTagRef = useRef<HTMLInputElement | null>(null);
+    const quickWeightRef = useRef<HTMLInputElement | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [msjExito, setMsjExito] = useState('');
@@ -59,12 +124,10 @@ export default function Purchase() {
 
     // Reporte
     const [showReport, setShowReport] = useState(false);
-    const [reportData, setReportData] = useState<{ fechaIngreso: string, animales: AnimalCompra[], pesoCompraTotal?: number } | null>(null);
-    const [lastTags, setLastTags] = useState<{ owner: string, tag: string }[]>([]);
-    const [existingTags, setExistingTags] = useState<Set<string>>(new Set());
+    const [reportData, setReportData] = useState<{ fechaIngreso: string; animales: AnimalCompra[]; pesoCompraTotal?: number } | null>(null);
     const [showLastTags, setShowLastTags] = useState(false);
 
-    // Compra Rápida (Volátil — NO guarda en DB)
+    // Calculadora de Merma (Volátil — NO guarda en DB)
     const [showQuickModal, setShowQuickModal] = useState(false);
     const [quickProveedor, setQuickProveedor] = useState('');
     const [quickKgComprados, setQuickKgComprados] = useState('');
@@ -72,7 +135,54 @@ export default function Purchase() {
     const [quickWeights, setQuickWeights] = useState<string[]>(['']);
     const [quickError, setQuickError] = useState('');
     const [showQuickReport, setShowQuickReport] = useState(false);
-    const [quickReportData, setQuickReportData] = useState<{ proveedor: string; fecha: string; animales: { numero_chapeta: string; peso_ingreso: number }[]; pesoCompraTotal: number } | null>(null);
+    const [quickReportData, setQuickReportData] = useState<{
+        proveedor: string;
+        fecha: string;
+        animales: { numero_chapeta: string; peso_ingreso: number }[];
+        pesoCompraTotal: number;
+    } | null>(null);
+
+    const isMobileRef = useRef(isMobile);
+    isMobileRef.current = isMobile;
+
+    // Restaurar borrador al cargar finca
+    useEffect(() => {
+        if (!draftKey) return;
+        const draft = readTradeDraft<PurchaseDraft>(draftKey);
+        if (draft && (draft.animales?.length > 0 || draft.selectedProveedor)) {
+            setFechaIngreso(draft.fechaIngreso || getLocalIsoDate());
+            setSelectedProveedor(draft.selectedProveedor || '');
+            setSelectedPropietario(draft.selectedPropietario || '');
+            setSelectedPotrerada(draft.selectedPotrerada || '');
+            setObservaciones(draft.observaciones || '');
+            setIncluirPesoCompra(Boolean(draft.incluirPesoCompra));
+            setPesoCompraTotal(draft.pesoCompraTotal || '');
+            setAnimales(Array.isArray(draft.animales) ? draft.animales : []);
+            setDraftRestoredBanner((draft.animales?.length || 0) > 0);
+            if (draft.selectedProveedor && isMobileRef.current) {
+                setConfigExpanded(false);
+            }
+        } else {
+            setDraftRestoredBanner(false);
+        }
+    }, [draftKey]);
+
+    const currentDraft = useMemo<PurchaseDraft>(() => ({
+        fechaIngreso,
+        selectedProveedor,
+        selectedPropietario,
+        selectedPotrerada,
+        observaciones,
+        incluirPesoCompra,
+        pesoCompraTotal,
+        animales,
+    }), [fechaIngreso, selectedProveedor, selectedPropietario, selectedPotrerada, observaciones, incluirPesoCompra, pesoCompraTotal, animales]);
+
+    const shouldPersistDraft = useCallback(
+        (d: PurchaseDraft) => d.animales.length > 0 || Boolean(d.selectedProveedor),
+        []
+    );
+    useTradeDraftSync(draftKey, currentDraft, shouldPersistDraft);
 
     const loadOfflineQueue = useCallback(async () => {
         if (!fincaId) {
@@ -90,101 +200,145 @@ export default function Purchase() {
         return () => window.removeEventListener('offline-queue-changed', handleQueueChange);
     }, [loadOfflineQueue]);
 
-    const fetchLastTags = useCallback(async () => {
+    const fetchCatalogs = useCallback(async () => {
         if (!fincaId) return;
-        const tagSet = new Set<string>();
-
-        try {
-            const cachedAnimales = await localDB.animalesCache.where('id_finca').equals(fincaId).toArray();
-            cachedAnimales.forEach(a => {
-                if (a.numero_chapeta) tagSet.add(a.numero_chapeta.trim().toUpperCase());
-            });
-        } catch { /* noop */ }
-
-        const { data, error } = await fetchAllSupabasePages((from, to, signal) => {
-            const q = supabase
-                .from('animales')
-                .select('numero_chapeta, nombre_propietario, fecha_ingreso, estado')
-                .eq('id_finca', fincaId)
-                .or('is_deleted.is.null,is_deleted.eq.false')
-                .order('id', { ascending: true })
-                .range(from, to);
-            return signal ? q.abortSignal(signal) : q;
-        });
-
-        if (!error && data) {
-            const activosData = data.filter((a: any) => a.estado === 'activo');
-            const owners = Array.from(new Set(activosData.map((a: any) => a.nombre_propietario)));
-
-            const latest = owners.map(owner => {
-                const ownerAnimals = activosData.filter((d: any) => d.nombre_propietario === owner);
-                if (ownerAnimals.length === 0) return { owner: owner || 'Sin dueño', tag: 'N/A' };
-
-                const maxDateStr = ownerAnimals.reduce((max, curr) => {
-                    const fCurr = curr.fecha_ingreso || '';
-                    return fCurr > max ? fCurr : max;
-                }, '');
-
-                const latestBatch = ownerAnimals.filter(d => (d.fecha_ingreso || '') === maxDateStr);
-
-                const extractNum = (str: string) => {
-                    const match = str.match(/\d+/);
-                    return match ? parseInt(match[0], 10) : 0;
-                };
-
-                const topAnimal = latestBatch.reduce((maxAnimal, currAnimal) => {
-                    const maxNum = extractNum(maxAnimal.numero_chapeta || '');
-                    const currNum = extractNum(currAnimal.numero_chapeta || '');
-                    return currNum > maxNum ? currAnimal : maxAnimal;
-                }, latestBatch[0]);
-
-                return { owner: owner || 'Sin dueño', tag: topAnimal.numero_chapeta || 'N/A' };
-            });
-
-            setLastTags(latest);
-            data.forEach(a => {
-                if (a.numero_chapeta) tagSet.add(a.numero_chapeta.trim().toUpperCase());
-            });
-        }
-
-        setExistingTags(tagSet);
+        const [{ data: propData }, { data: provData }, { data: potData }] = await Promise.all([
+            supabase.from('propietarios').select('id, nombre').eq('id_finca', fincaId).order('nombre'),
+            supabase.from('proveedores').select('id, nombre').eq('id_finca', fincaId).order('nombre'),
+            supabase.from('potreradas').select('id, nombre').eq('id_finca', fincaId).order('nombre'),
+        ]);
+        if (propData) setPropietarios(propData);
+        if (provData) setProveedores(provData);
+        if (potData) setPotreradas(potData);
     }, [fincaId]);
 
     useEffect(() => {
         if (!fincaId) return;
-        const fetchPropietarios = async () => {
-            const { data } = await supabase
-                .from('propietarios')
-                .select('id, nombre')
-                .eq('id_finca', fincaId)
-                .order('nombre');
-            if (data) setPropietarios(data);
-
-            const { data: provData } = await supabase
-                .from('proveedores')
-                .select('id, nombre')
-                .eq('id_finca', fincaId)
-                .order('nombre');
-            if (provData) setProveedores(provData);
-
-            const { data: potData } = await supabase
-                .from('potreradas')
-                .select('id, nombre')
-                .eq('id_finca', fincaId)
-                .order('nombre');
-            if (potData) setPotreradas(potData);
-
-            await fetchLastTags();
-        };
-        void fetchPropietarios();
+        void fetchCatalogs();
 
         const onSyncCompleted = () => {
             void loadOfflineQueue();
-            void fetchPropietarios();
+            void fetchCatalogs();
         };
         window.addEventListener('offline-sync-completed', onSyncCompleted);
         return () => window.removeEventListener('offline-sync-completed', onSyncCompleted);
-    }, [fincaId, fetchLastTags, loadOfflineQueue]);
+    }, [fincaId, fetchCatalogs, loadOfflineQueue]);
+
+    const handleQuickCreateCatalog = async (table: 'proveedores' | 'propietarios') => {
+        if (!fincaId) return;
+        const isProv = table === 'proveedores';
+        const nombre = await promptInput('', {
+            title: isProv ? 'Nuevo Proveedor' : 'Nuevo Propietario',
+            label: isProv ? 'Nombre del proveedor / vendedor' : 'Nombre o marca del propietario',
+            placeholder: isProv ? 'Ej: Subasta del Norte' : 'Ej: Agropecuaria El Roble',
+            confirmLabel: 'Agregar',
+            requiredMessage: 'Ingresa un nombre válido.',
+        });
+        if (!nombre) return;
+
+        try {
+            const { data, error } = await supabase
+                .from(table)
+                .insert({ id_finca: fincaId, nombre: nombre.trim() })
+                .select('id, nombre')
+                .single();
+
+            if (error) throw error;
+            const created = data || { id: crypto.randomUUID(), nombre: nombre.trim() };
+
+            if (isProv) {
+                setProveedores(prev => [...prev, created].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+                setSelectedProveedor(created.nombre);
+                if (isMobile) setConfigExpanded(false);
+            } else {
+                setPropietarios(prev => [...prev, created].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+                setSelectedPropietario(created.nombre);
+                if (animales.length > 0) {
+                    setAnimales(prev => prev.map(a => (!a.propietario ? { ...a, propietario: created.nombre } : a)));
+                }
+            }
+            toast(`${isProv ? 'Proveedor' : 'Propietario'} "${created.nombre}" agregado.`, 'success');
+        } catch (err: unknown) {
+            toast(`No se pudo crear: ${getErrorMessage(err)}`, 'error');
+        }
+    };
+
+    // Sugerencia de siguiente chapeta consecutiva para acelerar en corral
+    const nextTagSuggestion = useMemo(() => {
+        if (animales.length > 0) {
+            const candidate = suggestNextTag(animales[0].numero_chapeta);
+            if (candidate && !existingTags.has(candidate.toUpperCase()) && !animales.some(a => a.numero_chapeta.trim().toUpperCase() === candidate.toUpperCase())) {
+                return candidate;
+            }
+        }
+        const ownerRef = (selectedPropietario || quickOwner).trim();
+        const ownerMatch = ownerRef
+            ? lastTags.find(lt => lt.owner.toLowerCase() === ownerRef.toLowerCase())
+            : lastTags[0];
+        if (ownerMatch && ownerMatch.tag !== 'N/A') {
+            const candidate = suggestNextTag(ownerMatch.tag);
+            if (candidate && !existingTags.has(candidate.toUpperCase()) && !animales.some(a => a.numero_chapeta.trim().toUpperCase() === candidate.toUpperCase())) {
+                return candidate;
+            }
+        }
+        return '';
+    }, [animales, existingTags, lastTags, selectedPropietario, quickOwner]);
+
+    const normalizedQuickTag = quickTag.trim().toUpperCase();
+    const quickTagDupList = normalizedQuickTag !== '' && animales.some(a => a.numero_chapeta.trim().toUpperCase() === normalizedQuickTag);
+    const quickTagDupDb = normalizedQuickTag !== '' && existingTags.has(normalizedQuickTag);
+
+    const handleQuickAddAnimal = (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        setQuickCaptureError('');
+        setMsjError('');
+
+        if (!normalizedQuickTag) {
+            setQuickCaptureError('Ingresa el número de chapeta.');
+            quickTagRef.current?.focus();
+            return;
+        }
+        if (quickTagDupList) {
+            setQuickCaptureError(`La chapeta #${normalizedQuickTag} ya está en la lista.`);
+            quickTagRef.current?.focus();
+            return;
+        }
+        if (quickTagDupDb) {
+            setQuickCaptureError(`La chapeta #${normalizedQuickTag} ya existe en la finca.`);
+            quickTagRef.current?.focus();
+            return;
+        }
+
+        const pesoNum = parseDecimalInput(quickWeight);
+        if (!quickWeight || isNaN(pesoNum) || pesoNum <= 0) {
+            setQuickCaptureError('Ingresa un peso válido mayor a 0.');
+            quickWeightRef.current?.focus();
+            return;
+        }
+
+        const ownerToUse = (selectedPropietario || quickOwner).trim();
+        if (!ownerToUse) {
+            setQuickCaptureError('Selecciona un propietario para este animal.');
+            return;
+        }
+
+        const nuevo: AnimalCompra = {
+            numero_chapeta: normalizedQuickTag,
+            peso_ingreso: quickWeight,
+            propietario: ownerToUse,
+        };
+
+        // Insertar al inicio para tener el último animal capturado siempre a la vista
+        setAnimales(prev => [nuevo, ...prev]);
+        setQuickTag('');
+        setQuickWeight('');
+        setQuickCaptureError('');
+        setMsjExito('');
+        if (isMobile && selectedProveedor) {
+            setConfigExpanded(false);
+        }
+        setTimeout(() => quickTagRef.current?.focus(), 20);
+    };
 
     const generarFilas = (e: React.FormEvent) => {
         e.preventDefault();
@@ -193,27 +347,38 @@ export default function Purchase() {
             setMsjError(dateError);
             return;
         }
-        const num = parseInt(cantidad);
+        const num = parseInt(cantidad, 10);
         if (isNaN(num) || num <= 0) return;
 
         const nuevasFilas: AnimalCompra[] = Array.from({ length: num }, () => ({
             numero_chapeta: '',
             peso_ingreso: '',
-            propietario: selectedPropietario
+            propietario: selectedPropietario,
         }));
         setAnimales(nuevasFilas);
         setMsjExito('');
         setMsjError('');
+        setShowBulkGenerator(false);
+    };
+
+    const addEmptyRow = () => {
+        setAnimales(prev => [
+            ...prev,
+            { numero_chapeta: '', peso_ingreso: '', propietario: selectedPropietario },
+        ]);
     };
 
     const updateAnimal = (index: number, field: keyof AnimalCompra, value: string) => {
-        const newAnimales = [...animales];
-        newAnimales[index] = { ...newAnimales[index], [field]: value };
-        setAnimales(newAnimales);
+        setAnimales(prev => {
+            const next = [...prev];
+            next[index] = { ...next[index], [field]: value };
+            return next;
+        });
     };
 
     const removeFila = (index: number) => {
-        setAnimales(animales.filter((_, i) => i !== index));
+        setAnimales(prev => prev.filter((_, i) => i !== index));
+        if (editingOwnerRow === index) setEditingOwnerRow(null);
     };
 
     const [showConfirm, setShowConfirm] = useState(false);
@@ -231,18 +396,19 @@ export default function Purchase() {
         setLoading(true);
         setMsjError('');
 
-        // Validar conexión: respeta Modo Campo forzado o conexión activa
-        const effectiveOnline = isOnline;
+        const effectiveOnline = isOnline && !modoCampo;
 
         try {
             const dateError = getGanadoDateError(fechaIngreso, 'La fecha de entrada');
             if (dateError) throw new Error(dateError);
-            if (!selectedProveedor) throw new Error("Debe seleccionar un Vendedor/Proveedor para la compra.");
+            if (!selectedProveedor) {
+                setConfigExpanded(true);
+                throw new Error('Debe seleccionar un Vendedor/Proveedor para la compra.');
+            }
 
             const chapetas = animales.map(a => a.numero_chapeta.trim().toUpperCase());
-            if (chapetas.some(c => !c)) throw new Error("Todas las chapetas son obligatorias.");
-            
-            // Validar duplicados internos (insensible a mayúsculas)
+            if (chapetas.some(c => !c)) throw new Error('Todas las chapetas son obligatorias.');
+
             if (new Set(chapetas).size !== chapetas.length) {
                 const duplicados = chapetas.filter((item, index) => chapetas.indexOf(item) !== index);
                 throw new Error(`Hay chapetas repetidas en la lista actual: ${Array.from(new Set(duplicados)).join(', ')}`);
@@ -257,11 +423,11 @@ export default function Purchase() {
             if (incluirPesoCompra) {
                 const pcTotal = parseDecimalInput(pesoCompraTotal);
                 if (isNaN(pcTotal) || pcTotal <= 0) {
+                    setConfigExpanded(true);
                     throw new Error('Ingresa el peso total de compra en báscula de salida (mayor a 0).');
                 }
             }
 
-            // Validar chapetas existentes en servidor o caché local según estado de conexión
             if (effectiveOnline) {
                 const { data: existentes, error: checkError } = await supabase
                     .from('animales')
@@ -284,8 +450,9 @@ export default function Purchase() {
             }
 
             setShowConfirm(true);
-        } catch (err: any) {
-            setMsjError(err.message);
+        } catch (err: unknown) {
+            setMsjError(getErrorMessage(err));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         } finally {
             setLoading(false);
         }
@@ -297,14 +464,15 @@ export default function Purchase() {
         setMsjExito('');
         setShowConfirm(false);
 
-        const effectiveOnline = isOnline;
+        const effectiveOnline = isOnline && !modoCampo;
 
         try {
-            if (!fincaId) throw new Error("No se pudo identificar la finca activa.");
-            if (animales.length === 0) throw new Error("La lista de animales está vacía.");
+            if (!fincaId) throw new Error('No se pudo identificar la finca activa.');
+            if (animales.length === 0) throw new Error('La lista de animales está vacía.');
 
             if (!effectiveOnline) {
                 const cantidadLote = animales.length;
+                const chapetasLote = animales.map(a => a.numero_chapeta);
                 await guardarCompraOffline({
                     id_finca: fincaId,
                     fechaIngreso,
@@ -314,19 +482,19 @@ export default function Purchase() {
                     incluirPesoCompra,
                     pesoCompraTotal,
                     selectedPotrerada,
-                    potreradaNombreRef: potreradas.find(p => p.id === selectedPotrerada)?.nombre
+                    potreradaNombreRef: potreradas.find(p => p.id === selectedPotrerada)?.nombre,
                 });
 
+                addTagsOptimistic(chapetasLote);
                 handleReset();
                 setMsjExito(`📱 ¡Guardado localmente! Lote de ${cantidadLote} animales guardado en la cola offline.`);
-                void fetchLastTags();
+                void refreshHerd();
                 void loadOfflineQueue();
                 setLoading(false);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
             }
 
-            // Sanitización de propietarios (trim)
             const uniquePropietarios = Array.from(new Set(animales.map(a => a.propietario.trim())));
             const potreradaIdPorPropietario = new Map();
 
@@ -334,7 +502,7 @@ export default function Purchase() {
                 const potreradasPayload = uniquePropietarios.map(prop => ({
                     id_finca: fincaId,
                     nombre: `Levante ${prop}`,
-                    etapa: 'levante'
+                    etapa: 'levante',
                 }));
 
                 const { data: potreradasCreadas, error: potError } = await supabase
@@ -345,7 +513,7 @@ export default function Purchase() {
                 if (potError) throw potError;
 
                 if (potreradasCreadas) {
-                    potreradasCreadas.forEach((p: any) => {
+                    (potreradasCreadas as { id: string; nombre: string }[]).forEach(p => {
                         const propMatch = uniquePropietarios.find(prop => p.nombre === `Levante ${prop}`);
                         if (propMatch) {
                             potreradaIdPorPropietario.set(propMatch, p.id);
@@ -357,9 +525,10 @@ export default function Purchase() {
             const parsedPesoCompraTotal = parseDecimalInput(pesoCompraTotal);
             const pesoCompTotalNum = incluirPesoCompra && !isNaN(parsedPesoCompraTotal) ? parsedPesoCompraTotal : 0;
             const totalPesoIngresoLote = animales.reduce((acc, a) => acc + (parseDecimalInput(a.peso_ingreso) || 0), 0);
-            const ratioPesoCompra = (incluirPesoCompra && pesoCompTotalNum > 0 && totalPesoIngresoLote > 0) 
-                ? (pesoCompTotalNum / totalPesoIngresoLote) 
-                : 1;
+            const ratioPesoCompra =
+                incluirPesoCompra && pesoCompTotalNum > 0 && totalPesoIngresoLote > 0
+                    ? pesoCompTotalNum / totalPesoIngresoLote
+                    : 1;
 
             const targetLotIds = selectedPotrerada
                 ? [selectedPotrerada]
@@ -369,13 +538,13 @@ export default function Purchase() {
             const records = animales.map(a => {
                 const propTrim = a.propietario.trim();
                 const pesoIngresoNum = parseDecimalInput(a.peso_ingreso);
-                const assignedLotId = selectedPotrerada ? selectedPotrerada : (potreradaIdPorPropietario.get(propTrim) || null);
+                const assignedLotId = selectedPotrerada ? selectedPotrerada : potreradaIdPorPropietario.get(propTrim) || null;
                 return {
                     id_finca: fincaId,
                     numero_chapeta: a.numero_chapeta.trim().toUpperCase(),
                     nombre_propietario: propTrim,
                     id_potrerada: assignedLotId,
-                    id_potrero_actual: assignedLotId ? (activePotrerosMap.get(assignedLotId) ?? null) : null,
+                    id_potrero_actual: assignedLotId ? activePotrerosMap.get(assignedLotId) ?? null : null,
                     peso_ingreso: Math.round(pesoIngresoNum),
                     peso_compra: incluirPesoCompra ? Math.round(pesoIngresoNum * ratioPesoCompra) : null,
                     fecha_ingreso: fechaIngreso,
@@ -384,54 +553,70 @@ export default function Purchase() {
                     etapa: 'levante',
                     especie: 'bovino',
                     sexo: 'M',
-                    estado: 'activo'
+                    estado: 'activo',
                 };
             });
 
-            console.log("Insertando animales en DB...", records);
             const { error } = await supabase.from('animales').insert(records);
             if (error) throw error;
 
+            addTagsOptimistic(records.map(r => r.numero_chapeta));
             setMsjExito(`¡Éxito! Se crearon ${records.length} animales correctamente.`);
-            
-            // Actualizar últimas chapetas informativas
-            await fetchLastTags();
 
-            // Guardar para el reporte antes de limpiar
+            void refreshHerd();
+
             setReportData({
-                fechaIngreso: fechaIngreso,
+                fechaIngreso,
                 animales: [...animales],
-                pesoCompraTotal: incluirPesoCompra && pesoCompTotalNum > 0 ? pesoCompTotalNum : undefined
+                pesoCompraTotal: incluirPesoCompra && pesoCompTotalNum > 0 ? pesoCompTotalNum : undefined,
             });
             setShowReport(true);
             if (refreshLicencia) await refreshLicencia();
 
+            clearTradeDraft(draftKey);
+            setDraftRestoredBanner(false);
             setAnimales([]);
             setCantidad('1');
             window.scrollTo({ top: 0, behavior: 'smooth' });
-
-        } catch (err: any) {
-            console.error("Error al registrar compra:", err);
-            setMsjError(err.message || "Ocurrió un error inesperado al guardar los datos.");
-            setLoading(false);
+        } catch (err: unknown) {
+            console.error('Error al registrar compra:', err);
+            setMsjError(getErrorMessage(err, 'Ocurrió un error inesperado al guardar los datos.'));
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } finally {
             setLoading(false);
         }
-
     };
 
     const handleReset = () => {
+        clearTradeDraft(draftKey);
+        setDraftRestoredBanner(false);
         setAnimales([]);
         setCantidad('1');
         setMsjError('');
         setMsjExito('');
         setSelectedProveedor('');
         setSelectedPropietario('');
+        setSelectedPotrerada('');
         setObservaciones('');
         setIncluirPesoCompra(false);
         setPesoCompraTotal('');
+        setQuickTag('');
+        setQuickWeight('');
+        setQuickOwner('');
+        setQuickCaptureError('');
+        setConfigExpanded(true);
     };
+
+    const totalKgLote = useMemo(
+        () => animales.reduce((acc, a) => acc + (parseDecimalInput(a.peso_ingreso) || 0), 0),
+        [animales]
+    );
+    const avgKgLote = animales.length > 0 ? totalKgLote / animales.length : 0;
+    const pesoCompraNum = incluirPesoCompra ? parseDecimalInput(pesoCompraTotal) || 0 : 0;
+    const mermaLotePct =
+        incluirPesoCompra && pesoCompraNum > 0 && totalKgLote > 0
+            ? ((pesoCompraNum - totalKgLote) / pesoCompraNum) * 100
+            : null;
 
     if (role === 'observador') {
         return <div className="page-container text-center">Acceso denegado.</div>;
@@ -443,7 +628,7 @@ export default function Purchase() {
         setMsjExito('');
         const res = await sincronizarTodo(fincaId);
         await loadOfflineQueue();
-        await fetchLastTags();
+        await refreshHerd();
         if (res.procesados > 0 && res.errores === 0) {
             setMsjExito('¡Sincronización completa! Lotes subidos correctamente.');
         } else if (res.errores > 0) {
@@ -452,7 +637,7 @@ export default function Purchase() {
     };
 
     return (
-        <div className="page-container trade-page purchase-page">
+        <div className={`page-container trade-page purchase-page${animales.length > 0 ? ' trade-page--with-sticky' : ''}`}>
             {/* Modal nativo de Confirmación */}
             <dialog
                 {...confirmDialogProps}
@@ -465,7 +650,8 @@ export default function Purchase() {
                         <h2 id="purchase-confirm-title" style={{ marginBottom: '12px' }}>Validar Información</h2>
                         <p style={{ color: 'var(--text-muted)', marginBottom: '24px' }}>
                             ¿Estás seguro de ingresar estos <b>{animales.length} animales</b>? <br />
-                            Fecha de entrada: <b>{fechaIngreso}</b>
+                            Proveedor: <b>{selectedProveedor}</b><br />
+                            Fecha de entrada: <b>{fechaIngreso}</b> · Total: <b>{Math.round(totalKgLote).toLocaleString('es-CO')} kg</b>
                         </p>
                         <div className="trade-dialog-confirm-actions">
                             <button
@@ -491,9 +677,9 @@ export default function Purchase() {
             <div className="trade-header">
                 <div className="trade-header-main">
                     <h1 className="title">
-                        <ShoppingCart size={32} aria-hidden="true" /> Registrar Compra
+                        <ShoppingCart size={30} aria-hidden="true" /> Registrar Compra
                     </h1>
-                    <p className="trade-subtitle">Módulo para el registro masivo de animales nuevos.</p>
+                    <p className="trade-subtitle">Ingreso rápido de animales al corral o por planilla.</p>
                 </div>
 
                 <div className="trade-header-actions">
@@ -523,7 +709,7 @@ export default function Purchase() {
                         }}
                         className="trade-quick-btn"
                     >
-                        <ShoppingCart size={15} aria-hidden="true" /> Compra Rápida
+                        <Calculator size={15} aria-hidden="true" /> Calculadora Merma
                     </button>
 
                     {offlineQueue.length > 0 && isOnline && (
@@ -547,7 +733,7 @@ export default function Purchase() {
                                     if (confirmed && fincaId) {
                                         await limpiarComprasOffline(fincaId);
                                         setOfflineQueue([]);
-                                        void fetchLastTags();
+                                        void refreshHerd();
                                         setMsjExito('Cola de pendientes limpiada correctamente.');
                                     }
                                 }}
@@ -571,7 +757,7 @@ export default function Purchase() {
                 overLimitDetail="Para registrar nuevas compras e ingresar ganado al hato, actualiza tu suscripción."
             />
 
-            {/* MODAL NATIVO COMPRA RÁPIDA (completamente volátil, no guarda en DB) */}
+            {/* MODAL NATIVO CALCULADORA DE MERMA (completamente volátil, no guarda en DB) */}
             <dialog
                 {...quickDialogProps}
                 aria-labelledby="purchase-quick-title"
@@ -580,15 +766,20 @@ export default function Purchase() {
                 {showQuickModal && (() => {
                     const totalRecibido = quickWeights.reduce((acc, w) => acc + (parseDecimalInput(w) || 0), 0);
                     const kgCompradosNum = parseDecimalInput(quickKgComprados) || 0;
-                    const mermaPorc = (kgCompradosNum > 0 && totalRecibido > 0) ? ((kgCompradosNum - totalRecibido) / kgCompradosNum * 100) : 0;
-                    const countNum = parseInt(quickAnimalCount) || 1;
+                    const mermaPorc = kgCompradosNum > 0 && totalRecibido > 0 ? ((kgCompradosNum - totalRecibido) / kgCompradosNum) * 100 : 0;
+                    const countNum = parseInt(quickAnimalCount, 10) || 1;
 
                     return (
                         <div className="trade-dialog-body">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px' }}>
-                                <h2 id="purchase-quick-title" style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: 0, fontSize: '1.2rem' }}>
-                                    <ShoppingCart size={22} color="var(--info)" aria-hidden="true" style={{ flexShrink: 0 }} /> Compra Rápida — Calculadora de Merma
-                                </h2>
+                                <div>
+                                    <h2 id="purchase-quick-title" style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: 0, fontSize: '1.2rem' }}>
+                                        <Calculator size={22} color="var(--info)" aria-hidden="true" style={{ flexShrink: 0 }} /> Calculadora de Merma (Sin guardar)
+                                    </h2>
+                                    <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                        Simula merma por transporte y genera un PDF rápido sin ingresar animales al inventario.
+                                    </p>
+                                </div>
                                 <button
                                     type="button"
                                     aria-label="Cerrar calculadora de merma"
@@ -647,7 +838,7 @@ export default function Purchase() {
                                         onChange={e => {
                                             const val = e.target.value;
                                             setQuickAnimalCount(val);
-                                            const num = parseInt(val) || 0;
+                                            const num = parseInt(val, 10) || 0;
                                             if (num > 0 && num <= 100) {
                                                 setQuickWeights(prev => {
                                                     const next = [...prev];
@@ -661,7 +852,6 @@ export default function Purchase() {
                                 </div>
                             </div>
 
-                            {/* Indicador de Merma en vivo */}
                             <div className="purchase-merma-grid">
                                 <div>
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Kg Comprados</div>
@@ -728,7 +918,7 @@ export default function Purchase() {
                                             proveedor: quickProveedor,
                                             fecha: getLocalIsoDate(),
                                             animales: animalsForReport,
-                                            pesoCompraTotal: kgCompradosParsed
+                                            pesoCompraTotal: kgCompradosParsed,
                                         });
                                         setShowQuickModal(false);
                                         setShowQuickReport(true);
@@ -743,163 +933,367 @@ export default function Purchase() {
                 })()}
             </dialog>
 
+            {draftRestoredBanner && (
+                <div className="trade-draft-banner" role="status">
+                    <span>📋 Borrador recuperado automáticamente ({animales.length} animales).</span>
+                    <button type="button" onClick={handleReset} className="trade-draft-discard-btn">
+                        <RotateCcw size={14} aria-hidden="true" /> Descartar
+                    </button>
+                </div>
+            )}
+
             {msjExito && <div role="status" aria-live="polite" className="trade-feedback trade-feedback--success">{msjExito}</div>}
             {msjError && <div role="alert" aria-live="assertive" className="trade-feedback trade-feedback--error">{msjError}</div>}
 
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
+            {/* Barra de herramientas secundaria compacta */}
+            <div className="purchase-tools-row">
                 <button
                     type="button"
                     aria-expanded={showLastTags}
                     aria-controls="purchase-last-tags-panel"
                     onClick={() => setShowLastTags(!showLastTags)}
-                    className="purchase-last-tags-btn"
-                    style={{
-                        backgroundColor: showLastTags ? '#f59e0b' : 'var(--secondary-soft-bg)',
-                        color: showLastTags ? '#111812' : 'var(--secondary)',
-                    }}
+                    className={`purchase-last-tags-btn${showLastTags ? ' is-open' : ''}`}
                 >
-                    <Info size={18} color={showLastTags ? '#111812' : 'var(--secondary)'} aria-hidden="true" /> {showLastTags ? 'Ocultar últimas chapetas' : 'Ver últimas chapetas por dueño'}
+                    <Info size={16} aria-hidden="true" /> {showLastTags ? 'Ocultar últimas chapetas' : 'Últimas chapetas'}
                 </button>
+                {animales.length > 0 && (
+                    <button type="button" onClick={handleReset} className="trade-reset-compact-btn">
+                        <Trash2 size={15} aria-hidden="true" /> Reiniciar lote
+                    </button>
+                )}
             </div>
 
             {showLastTags && (
-                <div id="purchase-last-tags-panel" className="card" style={{ marginBottom: '24px', border: '1px solid var(--primary)', animation: 'fadeIn 0.3s ease' }}>
-                    <h3 style={{ fontSize: '1rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div id="purchase-last-tags-panel" className="card" style={{ marginBottom: '20px', border: '1px solid var(--primary)', animation: 'fadeIn 0.25s ease' }}>
+                    <h3 style={{ fontSize: '1rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', marginTop: 0 }}>
                         <Info size={18} color="var(--primary)" aria-hidden="true" /> Últimas Chapetas Registradas
                     </h3>
                     <div className="purchase-last-tags-grid">
                         {lastTags.length > 0 ? lastTags.map((lt, idx) => (
-                            <div key={idx} style={{ padding: '12px', backgroundColor: 'var(--surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+                            <div key={idx} style={{ padding: '10px 12px', backgroundColor: 'var(--surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{lt.owner}</div>
-                                <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: 'var(--primary)' }}>{lt.tag}</div>
+                                <div style={{ fontSize: '1.15rem', fontWeight: 'bold', color: 'var(--primary)' }}>{lt.tag}</div>
                             </div>
                         )) : (
-                            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No hay datos suficientes para calcular las últimas chapetas.</p>
+                            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: 0 }}>No hay datos suficientes para calcular las últimas chapetas.</p>
                         )}
                     </div>
                 </div>
             )}
 
-            <div className="card trade-form-card">
-                <form onSubmit={generarFilas} className="trade-form">
-                    <div className="trade-form-row">
-                        <div className="trade-field">
-                            <label htmlFor="purchase-fecha">Fecha de Entrada</label>
-                            <div className="trade-date-wrap">
-                                <Calendar size={18} aria-hidden="true" className="trade-date-icon" />
+            {/* Cabecera colapsable de datos generales de la compra */}
+            {!configExpanded && selectedProveedor ? (
+                <div className="card trade-summary-chip-card">
+                    <div className="trade-summary-chip-info">
+                        <span className="trade-summary-chip-title">{selectedProveedor}</span>
+                        <span className="trade-summary-chip-meta">
+                            {fechaIngreso}
+                            {selectedPropietario ? ` · ${selectedPropietario}` : ' · Varios dueños'}
+                            {selectedPotrerada ? ` · ${potreradas.find(p => p.id === selectedPotrerada)?.nombre || ''}` : ''}
+                            {incluirPesoCompra && pesoCompraTotal ? ` · Compra: ${pesoCompraTotal} kg` : ''}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setConfigExpanded(true)}
+                        className="trade-summary-chip-edit"
+                    >
+                        Editar datos <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                </div>
+            ) : (
+                <div className="card trade-form-card">
+                    <div className="trade-card-section-header">
+                        <span className="trade-card-section-title">1. Datos de la Compra</span>
+                        {selectedProveedor && (
+                            <button
+                                type="button"
+                                onClick={() => setConfigExpanded(false)}
+                                className="trade-collapse-btn"
+                            >
+                                Ocultar <ChevronUp size={16} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="trade-form">
+                        <div className="trade-form-row">
+                            <div className="trade-field">
+                                <label htmlFor="purchase-fecha">Fecha de Entrada</label>
+                                <div className="trade-date-wrap">
+                                    <Calendar size={18} aria-hidden="true" className="trade-date-icon" />
+                                    <input
+                                        id="purchase-fecha"
+                                        type="date"
+                                        min={MIN_GANADO_DATE}
+                                        value={fechaIngreso}
+                                        onChange={e => setFechaIngreso(e.target.value)}
+                                        className="trade-date-input"
+                                        disabled={loading}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="trade-field--wide">
+                                <div className="trade-label-row">
+                                    <label htmlFor="purchase-proveedor">Vendedor / Proveedor</label>
+                                    {isOnline && !modoCampo && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleQuickCreateCatalog('proveedores')}
+                                            className="trade-inline-create-btn"
+                                        >
+                                            <UserPlus size={13} aria-hidden="true" /> Nuevo
+                                        </button>
+                                    )}
+                                </div>
+                                <select
+                                    id="purchase-proveedor"
+                                    value={selectedProveedor}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setSelectedProveedor(val);
+                                        if (val && isMobile && selectedPropietario) {
+                                            setConfigExpanded(false);
+                                            setTimeout(() => quickTagRef.current?.focus(), 60);
+                                        }
+                                    }}
+                                    disabled={loading}
+                                    required
+                                >
+                                    <option value="">Seleccione un Proveedor...</option>
+                                    {proveedores.map(p => (
+                                        <option key={p.id} value={p.nombre}>{p.nombre}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="trade-field--wide">
+                                <div className="trade-label-row">
+                                    <label htmlFor="purchase-propietario">Propietario (General)</label>
+                                    {isOnline && !modoCampo && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleQuickCreateCatalog('propietarios')}
+                                            className="trade-inline-create-btn"
+                                        >
+                                            <UserPlus size={13} aria-hidden="true" /> Nuevo
+                                        </button>
+                                    )}
+                                </div>
+                                <select
+                                    id="purchase-propietario"
+                                    value={selectedPropietario}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setSelectedPropietario(val);
+                                        if (animales.length > 0 && val) {
+                                            setAnimales(prev => prev.map(a => ({ ...a, propietario: val })));
+                                        }
+                                    }}
+                                    disabled={loading}
+                                >
+                                    <option value="">Dueños compartidos / Varios...</option>
+                                    {propietarios.map(p => (
+                                        <option key={p.id} value={p.nombre}>{p.nombre}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="trade-field--wide">
+                                <label htmlFor="purchase-potrerada">Potrerada Destino</label>
+                                <select
+                                    id="purchase-potrerada"
+                                    value={selectedPotrerada}
+                                    onChange={e => setSelectedPotrerada(e.target.value)}
+                                    disabled={loading}
+                                >
+                                    <option value="">Auto: "Levante [Propietario]"</option>
+                                    {potreradas.map(p => (
+                                        <option key={p.id} value={p.id}>{p.nombre}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="trade-form-row">
+                            <div className="trade-field--full">
+                                <label htmlFor="purchase-observaciones">Observaciones de la Compra</label>
                                 <input
-                                    id="purchase-fecha"
-                                    type="date"
-                                    min={MIN_GANADO_DATE}
-                                    value={fechaIngreso}
-                                    onChange={e => setFechaIngreso(e.target.value)}
-                                    className="trade-date-input"
-                                    disabled={loading || animales.length > 0}
+                                    id="purchase-observaciones"
+                                    type="text"
+                                    placeholder="Ej: Lote comprado en subasta, buena genética..."
+                                    value={observaciones}
+                                    onChange={e => setObservaciones(e.target.value)}
+                                    disabled={loading}
                                 />
                             </div>
                         </div>
 
-                        <div className="trade-field--wide">
-                            <label htmlFor="purchase-proveedor">Vendedor / Proveedor</label>
-                            <select
-                                id="purchase-proveedor"
-                                value={selectedProveedor}
-                                onChange={e => setSelectedProveedor(e.target.value)}
-                                disabled={loading || animales.length > 0}
-                                required
-                            >
-                                <option value="">Seleccione un Proveedor...</option>
-                                {proveedores.map(p => (
-                                    <option key={p.id} value={p.nombre}>{p.nombre}</option>
-                                ))}
-                            </select>
-                        </div>
+                        <div className="purchase-checkbox-box">
+                            <label htmlFor="checkPesoCompra" className="purchase-checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    id="checkPesoCompra"
+                                    checked={incluirPesoCompra}
+                                    onChange={e => setIncluirPesoCompra(e.target.checked)}
+                                    className="purchase-checkbox-input"
+                                    disabled={loading}
+                                />
+                                <span>¿Incluir Peso de Compra del lote?</span>
+                            </label>
 
-                        <div className="trade-field--wide">
-                            <label htmlFor="purchase-propietario">Propietario (General)</label>
-                            <select
-                                id="purchase-propietario"
-                                value={selectedPropietario}
-                                onChange={e => {
-                                    const val = e.target.value;
-                                    setSelectedPropietario(val);
-                                    // Si ya hay animales en la lista, los actualizamos todos con este dueño
-                                    if (animales.length > 0 && val) {
-                                        setAnimales(prev => prev.map(a => ({ ...a, propietario: val })));
+                            {incluirPesoCompra && (
+                                <div style={{ maxWidth: '300px' }}>
+                                    <label htmlFor="purchase-peso-total">Peso Total de Compra (kg)</label>
+                                    <input
+                                        id="purchase-peso-total"
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="Peso total pagado..."
+                                        value={pesoCompraTotal}
+                                        onChange={e => setPesoCompraTotal(sanitizeDecimalInput(e.target.value))}
+                                        disabled={loading}
+                                        style={{ marginBottom: 0 }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Captura rápida 1-a-1 para corral (Manga / Báscula) */}
+            <form onSubmit={handleQuickAddAnimal} className="trade-quick-capture" aria-label="Agregar animal rápido">
+                <div className="trade-quick-capture__header">
+                    <span className="trade-card-section-title">2. Captura de Animales (1 a 1)</span>
+                    {nextTagSuggestion && !quickTag && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setQuickTag(nextTagSuggestion);
+                                setQuickCaptureError('');
+                                quickWeightRef.current?.focus();
+                            }}
+                            className="trade-suggest-tag-btn"
+                        >
+                            <Sparkles size={13} aria-hidden="true" /> Usar #{nextTagSuggestion}
+                        </button>
+                    )}
+                </div>
+
+                <div className="trade-quick-capture__grid">
+                    <div className="trade-quick-capture__field">
+                        <label htmlFor="quick-add-chapeta">Nro. Chapeta</label>
+                        <input
+                            id="quick-add-chapeta"
+                            ref={quickTagRef}
+                            type="text"
+                            placeholder="Ej. 1024"
+                            value={quickTag}
+                            onChange={e => {
+                                setQuickTag(e.target.value);
+                                if (quickCaptureError) setQuickCaptureError('');
+                            }}
+                            onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    if (!normalizedQuickTag) return;
+                                    if (quickTagDupList || quickTagDupDb) {
+                                        setQuickCaptureError(
+                                            quickTagDupList
+                                                ? `La chapeta #${normalizedQuickTag} ya está en la lista.`
+                                                : `La chapeta #${normalizedQuickTag} ya existe en la finca.`
+                                        );
+                                        return;
                                     }
+                                    quickWeightRef.current?.focus();
+                                }
+                            }}
+                            autoCorrect="off"
+                            autoCapitalize="characters"
+                            spellCheck={false}
+                            enterKeyHint="next"
+                            aria-invalid={quickTagDupList || quickTagDupDb || undefined}
+                            style={{
+                                marginBottom: 0,
+                                borderColor: quickTagDupList || quickTagDupDb ? 'var(--error)' : undefined,
+                            }}
+                        />
+                    </div>
+
+                    <div className="trade-quick-capture__field">
+                        <label htmlFor="quick-add-peso">Peso (kg)</label>
+                        <input
+                            id="quick-add-peso"
+                            ref={quickWeightRef}
+                            type="text"
+                            inputMode="decimal"
+                            enterKeyHint="done"
+                            placeholder="Ej. 250"
+                            value={quickWeight}
+                            onChange={e => {
+                                setQuickWeight(sanitizeDecimalInput(e.target.value));
+                                if (quickCaptureError) setQuickCaptureError('');
+                            }}
+                            style={{ marginBottom: 0 }}
+                        />
+                    </div>
+
+                    {!selectedPropietario && (
+                        <div className="trade-quick-capture__field trade-quick-capture__field--full">
+                            <label htmlFor="quick-add-prop">Propietario de este animal</label>
+                            <select
+                                id="quick-add-prop"
+                                value={quickOwner}
+                                onChange={e => {
+                                    setQuickOwner(e.target.value);
+                                    if (quickCaptureError) setQuickCaptureError('');
                                 }}
-                                disabled={loading}
+                                style={{ marginBottom: 0 }}
                             >
-                                <option value="">Dueños compartidos / Varios...</option>
+                                <option value="">Seleccionar propietario...</option>
                                 {propietarios.map(p => (
                                     <option key={p.id} value={p.nombre}>{p.nombre}</option>
                                 ))}
                             </select>
                         </div>
+                    )}
+                </div>
 
-                        <div className="trade-field--wide">
-                            <label htmlFor="purchase-potrerada">Potrerada Destino</label>
-                            <select
-                                id="purchase-potrerada"
-                                value={selectedPotrerada}
-                                onChange={e => setSelectedPotrerada(e.target.value)}
-                                disabled={loading || animales.length > 0}
-                            >
-                                <option value="">Auto: "Levante [Propietario]"</option>
-                                {potreradas.map(p => (
-                                    <option key={p.id} value={p.id}>{p.nombre}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
+                {quickTagDupList && !quickCaptureError && (
+                    <div role="alert" className="trade-inline-alert">Esta chapeta ya está agregada en la lista.</div>
+                )}
+                {quickTagDupDb && !quickCaptureError && (
+                    <div role="alert" className="trade-inline-alert">Esta chapeta ya existe en el inventario de la finca.</div>
+                )}
+                {quickCaptureError && (
+                    <div role="alert" className="trade-inline-alert">{quickCaptureError}</div>
+                )}
 
-                    <div className="trade-form-row">
-                        <div className="trade-field--full">
-                            <label htmlFor="purchase-observaciones">Observaciones de la Compra</label>
-                            <input
-                                id="purchase-observaciones"
-                                type="text"
-                                placeholder="Ej: Lote comprado en subasta, buena genética..."
-                                value={observaciones}
-                                onChange={e => setObservaciones(e.target.value)}
-                                disabled={loading || animales.length > 0}
-                            />
-                        </div>
-                    </div>
+                <div className="trade-quick-capture__actions">
+                    <button type="submit" className="trade-quick-capture__submit" disabled={loading}>
+                        <Plus size={18} aria-hidden="true" /> Agregar al Lote
+                    </button>
 
-                    <div className="purchase-checkbox-box">
-                        <label htmlFor="checkPesoCompra" className="purchase-checkbox-label">
-                            <input
-                                type="checkbox"
-                                id="checkPesoCompra"
-                                checked={incluirPesoCompra}
-                                onChange={e => setIncluirPesoCompra(e.target.checked)}
-                                className="purchase-checkbox-input"
-                                disabled={loading || animales.length > 0}
-                            />
-                            <span>¿Incluir Peso de Compra del lote?</span>
-                        </label>
+                    {animales.length === 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setShowBulkGenerator(v => !v)}
+                            className="trade-bulk-toggle-btn"
+                        >
+                            {showBulkGenerator ? 'Ocultar planilla' : 'O generar N filas'}
+                        </button>
+                    )}
+                </div>
+            </form>
 
-                        {incluirPesoCompra && (
-                            <div style={{ maxWidth: '300px' }}>
-                                <label htmlFor="purchase-peso-total">Peso Total de Compra (kg)</label>
-                                <input
-                                    id="purchase-peso-total"
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="Peso total pagado..."
-                                    value={pesoCompraTotal}
-                                    onChange={e => setPesoCompraTotal(sanitizeDecimalInput(e.target.value))}
-                                    disabled={loading || animales.length > 0}
-                                    style={{ marginBottom: 0 }}
-                                />
-                            </div>
-                        )}
-                    </div>
-
+            {/* Generador opcional de N filas (útil en PC / planilla de papel) */}
+            {showBulkGenerator && animales.length === 0 && (
+                <form onSubmit={generarFilas} className="card trade-bulk-box">
                     <div className="trade-submit-row">
                         <div className="trade-field--count">
-                            <label htmlFor="purchase-cantidad">Cantidad de Animales</label>
+                            <label htmlFor="purchase-cantidad">Cantidad de Animales (Planilla)</label>
                             <input
                                 id="purchase-cantidad"
                                 type="number"
@@ -908,22 +1302,15 @@ export default function Purchase() {
                                 inputMode="numeric"
                                 value={cantidad}
                                 onChange={e => setCantidad(e.target.value)}
-                                disabled={loading || animales.length > 0}
+                                disabled={loading}
                             />
                         </div>
-
-                        {animales.length === 0 ? (
-                            <button type="submit" className="trade-primary-btn" disabled={loading}>
-                                <Plus size={18} aria-hidden="true" /> Preparar Lista
-                            </button>
-                        ) : (
-                            <button type="button" onClick={handleReset} className="trade-reset-btn">
-                                <Trash2 size={18} aria-hidden="true" /> Cancelar / Reiniciar
-                            </button>
-                        )}
+                        <button type="submit" className="trade-primary-btn" disabled={loading}>
+                            <Plus size={18} aria-hidden="true" /> Generar {cantidad || 1} Filas
+                        </button>
                     </div>
                 </form>
-            </div>
+            )}
 
             {animales.length > 0 && (
                 <div className="glass-panel trade-table-panel">
@@ -943,12 +1330,13 @@ export default function Purchase() {
                                 const isDuplicateInList = tagTrimmed !== '' && animales.filter(item => item.numero_chapeta.trim().toUpperCase() === tagTrimmed).length > 1;
                                 const isDuplicateInDB = tagTrimmed !== '' && existingTags.has(tagTrimmed);
                                 const hasError = isDuplicateInList || isDuplicateInDB;
+                                const canCompactOwner = Boolean(selectedPropietario && a.propietario === selectedPropietario && editingOwnerRow !== index);
 
                                 return (
                                     <tr key={index}>
                                         <td className="trade-col-item" style={{ padding: '16px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
                                             <span className="mobile-hide">{index + 1}</span>
-                                            <span className="trade-cell-label-tag">Animal #{index + 1}</span>
+                                            <span className="trade-cell-label-tag">Animal #{animales.length - index}</span>
                                         </td>
                                         <td className="purchase-col-chapeta" style={{ padding: '8px 16px' }}>
                                             <label htmlFor={`purchase-chapeta-${index}`} className="trade-cell-label">Nro. Chapeta</label>
@@ -967,7 +1355,7 @@ export default function Purchase() {
                                                     marginBottom: 0,
                                                     padding: '10px',
                                                     border: hasError ? '2px solid var(--error)' : '1px solid var(--border-input)',
-                                                    backgroundColor: hasError ? 'var(--error-soft-bg)' : 'var(--bg-input)'
+                                                    backgroundColor: hasError ? 'var(--error-soft-bg)' : 'var(--bg-input)',
                                                 }}
                                             />
                                             {isDuplicateInList && <div role="alert" style={{ color: 'var(--error)', fontSize: '0.72rem', marginTop: '4px' }}>Repetido en la lista</div>}
@@ -987,18 +1375,36 @@ export default function Purchase() {
                                             />
                                         </td>
                                         <td className="purchase-col-prop" style={{ padding: '8px 16px' }}>
-                                            <label htmlFor={`purchase-prop-${index}`} className="trade-cell-label">Propietario</label>
-                                            <select
-                                                id={`purchase-prop-${index}`}
-                                                value={a.propietario}
-                                                onChange={e => updateAnimal(index, 'propietario', e.target.value)}
-                                                style={{ marginBottom: 0, padding: '10px' }}
-                                            >
-                                                <option value="">Seleccionar...</option>
-                                                {propietarios.map(p => (
-                                                    <option key={p.id} value={p.nombre}>{p.nombre}</option>
-                                                ))}
-                                            </select>
+                                            {isMobile && canCompactOwner ? (
+                                                <div className="trade-mobile-owner-pill">
+                                                    <span>Dueño: <strong>{a.propietario}</strong></span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingOwnerRow(index)}
+                                                        className="trade-mobile-owner-change"
+                                                    >
+                                                        Cambiar
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <label htmlFor={`purchase-prop-${index}`} className="trade-cell-label">Propietario</label>
+                                                    <select
+                                                        id={`purchase-prop-${index}`}
+                                                        value={a.propietario}
+                                                        onChange={e => {
+                                                            updateAnimal(index, 'propietario', e.target.value);
+                                                            setEditingOwnerRow(null);
+                                                        }}
+                                                        style={{ marginBottom: 0, padding: '10px' }}
+                                                    >
+                                                        <option value="">Seleccionar...</option>
+                                                        {propietarios.map(p => (
+                                                            <option key={p.id} value={p.nombre}>{p.nombre}</option>
+                                                        ))}
+                                                    </select>
+                                                </>
+                                            )}
                                         </td>
                                         <td className="trade-col-actions" style={{ padding: '16px' }}>
                                             <button
@@ -1016,27 +1422,31 @@ export default function Purchase() {
                         </tbody>
                     </table>
 
-                    <div className="trade-confirm-wrap">
-                        <button
-                            type="button"
-                            onClick={handleIngresarCompra}
-                            disabled={loading}
-                            className="trade-confirm-btn"
-                        >
-                            {loading ? 'Procesando Ingreso...' : (
-                                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                                    <CheckCircle2 size={22} aria-hidden="true" /> Confirmar Ingreso de {animales.length} Animales
-                                </span>
-                            )}
+                    <div className="trade-table-add-row">
+                        <button type="button" onClick={addEmptyRow} className="trade-add-row-btn">
+                            <Plus size={16} aria-hidden="true" /> Agregar fila manual
                         </button>
                     </div>
+
+                    <TradeStickyBar
+                        count={animales.length}
+                        totalKg={totalKgLote}
+                        avgKg={avgKgLote}
+                        extraLabel={mermaLotePct !== null ? `Merma: ${mermaLotePct.toFixed(1)}%` : undefined}
+                        extraVariant={mermaLotePct !== null && mermaLotePct > 0 ? 'warning' : 'success'}
+                        confirmLabel={`Ingresar (${animales.length})`}
+                        loadingLabel="Procesando..."
+                        onConfirm={handleIngresarCompra}
+                        loading={loading}
+                        variant="primary"
+                    />
                 </div>
             )}
 
             {showReport && reportData && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, overflowY: 'auto' }}>
                     <PurchaseReport
-                        fincaNombre={userFincas?.find((f: any) => f.id_finca === fincaId)?.nombre_finca || ''}
+                        fincaNombre={userFincas?.find(f => f.id_finca === fincaId)?.nombre_finca || ''}
                         fechaIngreso={reportData.fechaIngreso}
                         animales={reportData.animales}
                         pesoCompraTotal={reportData.pesoCompraTotal}
@@ -1048,11 +1458,11 @@ export default function Purchase() {
                 </div>
             )}
 
-            {/* Reporte Compra Rápida (PDF volátil, sin guardar en DB) */}
+            {/* Reporte Calculadora de Merma (PDF volátil, sin guardar en DB) */}
             {showQuickReport && quickReportData && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, overflowY: 'auto' }}>
                     <PurchaseReportSimple
-                        fincaNombre={userFincas?.find((f: any) => f.id_finca === fincaId)?.nombre_finca || 'Finca'}
+                        fincaNombre={userFincas?.find(f => f.id_finca === fincaId)?.nombre_finca || 'Finca'}
                         fechaCompra={quickReportData.fecha}
                         animales={quickReportData.animales}
                         proveedor={quickReportData.proveedor}

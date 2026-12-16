@@ -942,3 +942,496 @@
       "marca marca";
   }
 }
+
+/* ================================================================
+   MEJORAS CORRAL / CAPTURA 1-A-1 + BORRADOR + BOTTOM-SHEET MÓVIL
+   ================================================================ */
+.trade-draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background-color: var(--info-soft-bg);
+  border: 1px solid var(--info-soft-border);
+  color: var(--text-main);
+  font-size: 0.88rem;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.trade-draft-discard-btn {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--info);
+  border: 1px solid var(--info-soft-border);
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-draft-discard-btn:hover:not(:disabled) {
+  background-color: rgba(52, 152, 219, 0.14);
+  transform: none;
+  box-shadow: none;
+}
+
+.purchase-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.purchase-last-tags-btn {
+  background-color: var(--secondary-soft-bg);
+  color: var(--secondary);
+}
+
+.purchase-last-tags-btn.is-open {
+  background-color: var(--secondary);
+  color: #111812;
+  border-color: var(--secondary);
+}
+
+.trade-reset-compact-btn {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--error);
+  border: 1px solid var(--error-soft-border);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-reset-compact-btn:hover:not(:disabled) {
+  background-color: var(--error-soft-bg);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-summary-chip-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px !important;
+  margin-bottom: 16px;
+  border: 1px solid var(--primary-soft-border);
+}
+
+.trade-summary-chip-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.trade-summary-chip-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trade-summary-chip-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trade-summary-chip-edit {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  background-color: var(--surface-subtle);
+  color: var(--primary-light);
+  border: 1px solid var(--border-strong);
+  font-size: 0.82rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+
+.trade-summary-chip-edit:hover:not(:disabled) {
+  background-color: var(--surface-subtle-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-card-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.trade-card-section-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--primary-light);
+}
+
+.trade-collapse-btn {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-collapse-btn:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  color: var(--text-main);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.trade-label-row label {
+  margin-bottom: 0;
+}
+
+.trade-inline-create-btn {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--primary-soft-bg);
+  color: var(--primary-light);
+  border: 1px solid var(--primary-soft-border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-inline-create-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-quick-capture {
+  background: var(--bg-dark-paper);
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.trade-quick-capture__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.trade-suggest-tag-btn {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--primary-soft-bg);
+  color: var(--primary-light);
+  border: 1px solid var(--primary-soft-border);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-suggest-tag-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-herd-count-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.trade-quick-capture__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+}
+
+.trade-quick-capture__field {
+  min-width: 0;
+}
+
+.trade-quick-capture__field--full {
+  grid-column: 1 / -1;
+}
+
+.trade-inline-alert {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--error-soft-bg);
+  border: 1px solid var(--error-soft-border);
+  color: var(--error);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.trade-quick-capture__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+.trade-quick-capture__submit {
+  width: auto;
+  min-height: 48px;
+  padding: 12px 24px;
+  flex: 1 1 220px;
+}
+
+.trade-quick-capture__submit--danger {
+  background-color: var(--error);
+}
+
+.trade-quick-capture__submit--danger:hover:not(:disabled) {
+  background-color: #d32f2f;
+}
+
+.trade-bulk-toggle-btn {
+  width: auto;
+  min-height: 44px;
+  padding: 10px 16px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-bulk-toggle-btn:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  color: var(--text-main);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-bulk-box {
+  margin-bottom: 20px;
+  padding: 16px 20px !important;
+}
+
+.sales-suggestions-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sales-suggestion-chip {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sales-suggestion-chip:hover:not(:disabled) {
+  background: var(--primary-soft-bg);
+  border-color: var(--primary-soft-border);
+  transform: none;
+  box-shadow: none;
+}
+
+.sales-suggestion-chip span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.sales-quick-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--success-soft-bg);
+  border: 1px solid var(--success-soft-border);
+  color: var(--text-main);
+  font-size: 0.85rem;
+}
+
+.trade-mobile-owner-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.trade-mobile-owner-pill strong {
+  color: var(--text-main);
+}
+
+.trade-mobile-owner-change {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--primary-light);
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 6px;
+  font-size: 0.76rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-mobile-owner-change:hover:not(:disabled) {
+  background: var(--primary-soft-bg);
+  transform: none;
+  box-shadow: none;
+}
+
+.trade-table-add-row {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: flex-start;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.trade-add-row-btn {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: transparent;
+  color: var(--primary-light);
+  border: 1px dashed var(--primary-soft-border);
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.trade-add-row-btn:hover:not(:disabled) {
+  background: var(--primary-soft-bg);
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
+  .trade-page--with-sticky {
+    padding-bottom: calc(var(--bottom-nav-height, 68px) + 84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .trade-quick-capture {
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+
+  .trade-quick-capture__grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 10px;
+  }
+
+  .trade-quick-capture__submit {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .trade-bulk-toggle-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .trade-table-add-row {
+    padding: 4px 0 10px;
+    border-top: none;
+  }
+
+  .trade-add-row-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .purchase-tools-row .purchase-last-tags-btn {
+    width: auto;
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .purchase-tools-row .trade-reset-compact-btn {
+    min-height: 44px;
+  }
+
+  .trade-dialog {
+    margin: auto auto 0 auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

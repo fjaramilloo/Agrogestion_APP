@@ -145,7 +145,7 @@ export default function PurchaseReport({ fincaNombre, fechaIngreso, animales, pe
 
                 @media screen and (max-width: 768px) {
                     .summary-grid {
-                        grid-template-columns: 1fr 1fr;
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
                     }
                     .animals-multi-column-grid {
                         grid-template-columns: 1fr;
