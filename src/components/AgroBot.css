@@ -84,4 +84,8 @@
         min-width: 48px;
         min-height: 48px;
     }
+
+    body:has(.trade-sticky-bar) .agrobot-container:not(.agrobot-container--open) {
+        bottom: calc(var(--bottom-nav-height, 68px) + env(safe-area-inset-bottom, 0px) + 82px);
+    }
 }

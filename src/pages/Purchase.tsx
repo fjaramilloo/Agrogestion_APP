@@ -105,6 +105,7 @@ export default function Purchase() {
     // Control de secciones colapsables para fluidez en móvil
     const [configExpanded, setConfigExpanded] = useState(true);
     const [showBulkGenerator, setShowBulkGenerator] = useState(false);
+    const [showNoteField, setShowNoteField] = useState(false);
     const [editingOwnerRow, setEditingOwnerRow] = useState<number | null>(null);
 
     // Captura rápida 1-a-1 (Modo Manga/Corral)
@@ -604,6 +605,7 @@ export default function Purchase() {
         setQuickWeight('');
         setQuickOwner('');
         setQuickCaptureError('');
+        setShowNoteField(false);
         setConfigExpanded(true);
     };
 
@@ -695,21 +697,6 @@ export default function Purchase() {
                         }}
                     >
                         {modoCampo ? <>🚜 Modo Campo</> : isOnline ? <><Wifi size={14} aria-hidden="true" /> Online</> : <><WifiOff size={14} aria-hidden="true" /> Offline</>}
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setQuickProveedor('');
-                            setQuickKgComprados('');
-                            setQuickAnimalCount('1');
-                            setQuickWeights(['']);
-                            setQuickError('');
-                            setShowQuickModal(true);
-                        }}
-                        className="trade-quick-btn"
-                    >
-                        <Calculator size={15} aria-hidden="true" /> Calculadora Merma
                     </button>
 
                     {offlineQueue.length > 0 && isOnline && (
@@ -954,7 +941,21 @@ export default function Purchase() {
                     onClick={() => setShowLastTags(!showLastTags)}
                     className={`purchase-last-tags-btn${showLastTags ? ' is-open' : ''}`}
                 >
-                    <Info size={16} aria-hidden="true" /> {showLastTags ? 'Ocultar últimas chapetas' : 'Últimas chapetas'}
+                    <Info size={16} aria-hidden="true" /> {showLastTags ? 'Ocultar chapetas' : 'Últimas chapetas'}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setQuickProveedor('');
+                        setQuickKgComprados('');
+                        setQuickAnimalCount('1');
+                        setQuickWeights(['']);
+                        setQuickError('');
+                        setShowQuickModal(true);
+                    }}
+                    className="trade-quick-btn"
+                >
+                    <Calculator size={15} aria-hidden="true" /> Calculadora Merma
                 </button>
                 {animales.length > 0 && (
                     <button type="button" onClick={handleReset} className="trade-reset-compact-btn">
@@ -1116,19 +1117,29 @@ export default function Purchase() {
                             </div>
                         </div>
 
-                        <div className="trade-form-row">
-                            <div className="trade-field--full">
-                                <label htmlFor="purchase-observaciones">Observaciones de la Compra</label>
-                                <input
-                                    id="purchase-observaciones"
-                                    type="text"
-                                    placeholder="Ej: Lote comprado en subasta, buena genética..."
-                                    value={observaciones}
-                                    onChange={e => setObservaciones(e.target.value)}
-                                    disabled={loading}
-                                />
+                        {(!isMobile || showNoteField || observaciones) ? (
+                            <div className="trade-form-row">
+                                <div className="trade-field--full">
+                                    <label htmlFor="purchase-observaciones">Observaciones de la Compra</label>
+                                    <input
+                                        id="purchase-observaciones"
+                                        type="text"
+                                        placeholder="Ej: Lote comprado en subasta, buena genética..."
+                                        value={observaciones}
+                                        onChange={e => setObservaciones(e.target.value)}
+                                        disabled={loading}
+                                    />
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setShowNoteField(true)}
+                                className="trade-note-toggle-btn"
+                            >
+                                + Agregar nota (opcional)
+                            </button>
+                        )}
 
                         <div className="purchase-checkbox-box">
                             <label htmlFor="checkPesoCompra" className="purchase-checkbox-label">
@@ -1166,7 +1177,7 @@ export default function Purchase() {
             {/* Captura rápida 1-a-1 para corral (Manga / Báscula) */}
             <form onSubmit={handleQuickAddAnimal} className="trade-quick-capture" aria-label="Agregar animal rápido">
                 <div className="trade-quick-capture__header">
-                    <span className="trade-card-section-title">2. Captura de Animales (1 a 1)</span>
+                    <span className="trade-card-section-title">2. Captura (1 a 1)</span>
                     {nextTagSuggestion && !quickTag && (
                         <button
                             type="button"

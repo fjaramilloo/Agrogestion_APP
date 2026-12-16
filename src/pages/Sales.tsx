@@ -120,6 +120,7 @@ export default function Sales() {
     // Control de flujo móvil
     const [configExpanded, setConfigExpanded] = useState(true);
     const [showBulkGenerator, setShowBulkGenerator] = useState(false);
+    const [showNoteField, setShowNoteField] = useState(false);
 
     // Captura rápida 1-a-1 (Modo Manga/Corral)
     const [quickTag, setQuickTag] = useState('');
@@ -873,6 +874,7 @@ export default function Sales() {
         setQuickWeight('');
         setQuickPrice('');
         setQuickCaptureError('');
+        setShowNoteField(false);
         setConfigExpanded(true);
     };
 
@@ -984,12 +986,6 @@ export default function Sales() {
                     >
                         {modoCampo ? <>🚜 Modo Campo</> : isOnline ? <><Wifi size={14} aria-hidden="true" /> Online</> : <><WifiOff size={14} aria-hidden="true" /> Offline</>}
                     </button>
-
-                    {animales.length > 0 && (
-                        <button type="button" onClick={handleReset} className="trade-reset-compact-btn">
-                            <Trash2 size={15} aria-hidden="true" /> Reiniciar lote
-                        </button>
-                    )}
                 </div>
             </div>
 
@@ -1098,31 +1094,41 @@ export default function Sales() {
                             </div>
                         </div>
 
-                        <div className="trade-form-row">
-                            <div className="trade-field--full">
-                                <label htmlFor="sales-observaciones">
-                                    Observaciones de la Venta{' '}
-                                    {isCarnicero && (
-                                        <span style={{ color: 'var(--error)', fontSize: '0.75rem' }}>
-                                            (OBLIGATORIO PARA EMERGENCIA)
-                                        </span>
-                                    )}
-                                </label>
-                                <input
-                                    id="sales-observaciones"
-                                    type="text"
-                                    placeholder={
-                                        isCarnicero
-                                            ? 'Especifique el motivo de la emergencia (ej: lesión, enfermedad)...'
-                                            : 'Ej: Venta de lote para ceba, precio por kilo...'
-                                    }
-                                    value={observaciones}
-                                    onChange={e => setObservaciones(e.target.value)}
-                                    disabled={loading}
-                                    required={isCarnicero}
-                                />
+                        {(!isMobile || isCarnicero || showNoteField || observaciones) ? (
+                            <div className="trade-form-row">
+                                <div className="trade-field--full">
+                                    <label htmlFor="sales-observaciones">
+                                        Observaciones de la Venta{' '}
+                                        {isCarnicero && (
+                                            <span style={{ color: 'var(--error)', fontSize: '0.75rem' }}>
+                                                (OBLIGATORIO PARA EMERGENCIA)
+                                            </span>
+                                        )}
+                                    </label>
+                                    <input
+                                        id="sales-observaciones"
+                                        type="text"
+                                        placeholder={
+                                            isCarnicero
+                                                ? 'Especifique el motivo de la emergencia (ej: lesión, enfermedad)...'
+                                                : 'Ej: Venta de lote para ceba, precio por kilo...'
+                                        }
+                                        value={observaciones}
+                                        onChange={e => setObservaciones(e.target.value)}
+                                        disabled={loading}
+                                        required={isCarnicero}
+                                    />
+                                </div>
                             </div>
-                        </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setShowNoteField(true)}
+                                className="trade-note-toggle-btn"
+                            >
+                                + Agregar nota (opcional)
+                            </button>
+                        )}
                     </div>
                 </div>
             )}
@@ -1130,10 +1136,17 @@ export default function Sales() {
             {/* Captura rápida 1-a-1 para corral con búsqueda instantánea en RAM */}
             <form onSubmit={handleQuickAddAnimal} className="trade-quick-capture" aria-label="Agregar animal a venta">
                 <div className="trade-quick-capture__header">
-                    <span className="trade-card-section-title">2. Captura de Animales (1 a 1)</span>
-                    {activeAnimals.length > 0 && (
-                        <span className="trade-herd-count-badge">{activeAnimals.length} activos en finca</span>
-                    )}
+                    <span className="trade-card-section-title">2. Captura (1 a 1)</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {activeAnimals.length > 0 && (
+                            <span className="trade-herd-count-badge">{activeAnimals.length} activos</span>
+                        )}
+                        {animales.length > 0 && (
+                            <button type="button" onClick={handleReset} className="trade-reset-compact-btn" style={{ minHeight: '32px', padding: '4px 10px', fontSize: '0.75rem' }}>
+                                <Trash2 size={13} aria-hidden="true" /> Reiniciar
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 <div className="trade-quick-capture__grid">

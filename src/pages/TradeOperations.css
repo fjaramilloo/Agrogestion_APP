@@ -218,6 +218,9 @@
 .trade-date-input {
   padding-left: 40px !important;
   margin-bottom: 0 !important;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .trade-field input,
@@ -618,28 +621,45 @@
    ================================================================ */
 @media (max-width: 768px) {
   .trade-header {
-    margin-bottom: 14px;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
     gap: 10px;
   }
 
   .sales-page .trade-header {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
   .trade-header .title {
-    font-size: 1.5rem !important;
+    font-size: 1.22rem !important;
+    gap: 8px;
+    line-height: 1.2;
+  }
+
+  .trade-header .title svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
   }
 
   .trade-subtitle {
-    font-size: 0.88rem;
-    margin-top: 4px;
+    display: none;
   }
 
   .trade-header-actions {
-    width: 100%;
+    width: auto;
+    flex-shrink: 0;
+    justify-content: flex-end;
   }
 
-  .trade-status-pill,
+  .trade-status-pill {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
   .trade-quick-btn,
   .trade-sync-btn,
   .trade-clear-queue-btn {
@@ -652,27 +672,28 @@
   }
 
   .trade-quick-btn {
-    padding: 8px 14px;
+    padding: 8px 12px;
+    justify-content: center;
   }
 
   .trade-feedback {
     padding: 12px 14px;
-    margin-bottom: 16px;
-    font-size: 0.92rem;
+    margin-bottom: 14px;
+    font-size: 0.9rem;
   }
 
   .trade-form-card {
-    padding: 16px !important;
-    margin-bottom: 20px !important;
+    padding: 14px !important;
+    margin-bottom: 12px !important;
   }
 
   .trade-form {
-    gap: 14px;
+    gap: 10px;
   }
 
   .trade-form-row,
   .trade-submit-row {
-    gap: 14px;
+    gap: 10px;
   }
 
   .trade-field,
@@ -1381,6 +1402,29 @@
   box-shadow: none;
 }
 
+.trade-note-toggle-btn {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+  align-self: flex-start;
+}
+
+.trade-note-toggle-btn:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  color: var(--text-main);
+  transform: none;
+  box-shadow: none;
+}
+
 @media (max-width: 768px) {
   .trade-page--with-sticky {
     padding-bottom: calc(var(--bottom-nav-height, 68px) + 84px + env(safe-area-inset-bottom, 0px));
@@ -1388,7 +1432,18 @@
 
   .trade-quick-capture {
     padding: 14px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
+  }
+
+  .trade-quick-capture__header {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .trade-herd-count-badge {
+    white-space: nowrap;
+    font-size: 0.72rem;
+    padding: 3px 8px;
   }
 
   .trade-quick-capture__grid {
@@ -1416,14 +1471,24 @@
     min-height: 44px;
   }
 
-  .purchase-tools-row .purchase-last-tags-btn {
-    width: auto;
-    flex: 1 1 auto;
+  .purchase-tools-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .purchase-tools-row .purchase-last-tags-btn,
+  .purchase-tools-row .trade-quick-btn,
+  .purchase-tools-row .trade-reset-compact-btn {
+    width: 100%;
     min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
   }
 
   .purchase-tools-row .trade-reset-compact-btn {
-    min-height: 44px;
+    grid-column: 1 / -1;
   }
 
   .trade-dialog {
