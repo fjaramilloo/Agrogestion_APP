@@ -51,6 +51,8 @@ export default function PotreradaManageAnimalsModal({
     if (!managingPotrerada) return null;
 
     const isAnimalActivo = (animal: AnimalPotrero) => animal.estado === 'activo';
+    const compareByChapeta = (a: AnimalPotrero, b: AnimalPotrero) =>
+        a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true, sensitivity: 'base' });
 
     const handleAddAnimal = async (animalId: string) => {
         if (isBloqueado) {
@@ -150,7 +152,7 @@ export default function PotreradaManageAnimalsModal({
         const matchesPotrerada = !filterPotreradaActual ||
             (filterPotreradaActual === '__sin_lote__' ? !a.id_potrerada : a.potreradaNombre === filterPotreradaActual);
         return matchesSearch && isNotAlreadyInThisPot && isActivo && matchesPropietario && matchesPotrerada;
-    });
+    }).sort(compareByChapeta);
 
     const propietariosOptions = [...new Set(
         animalesFinca.filter(a => isAnimalActivo(a) && a.id_potrerada !== managingPotrerada.id)
@@ -164,7 +166,7 @@ export default function PotreradaManageAnimalsModal({
 
     const animalesEnLote = animalesFinca.filter(
         a => a.id_potrerada === managingPotrerada.id && isAnimalActivo(a)
-    );
+    ).sort(compareByChapeta);
     const animalesEnLoteCount = animalesEnLote.length;
 
     return (
