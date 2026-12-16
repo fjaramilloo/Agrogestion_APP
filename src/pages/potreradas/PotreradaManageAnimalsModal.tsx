@@ -50,12 +50,21 @@ export default function PotreradaManageAnimalsModal({
 
     if (!managingPotrerada) return null;
 
+    const isAnimalActivo = (animal: AnimalPotrero) => animal.estado === 'activo';
+
     const handleAddAnimal = async (animalId: string) => {
         if (isBloqueado) {
             onShowUpsell();
             return;
         }
         const animalObj = animalesFinca.find(a => a.id === animalId);
+        if (animalObj && !isAnimalActivo(animalObj)) {
+            await showAlert(
+                'Los animales vendidos o inactivos no se pueden mover de lote.',
+                { title: 'Movimiento no permitido', variant: 'warning' }
+            );
+            return;
+        }
         const etapaLote = normalizeEtapa(managingPotrerada.etapa);
         if (animalObj && !puedeMoverAnimalALote(animalObj, animalObj.etapa, etapaLote)) {
             await showAlert(
@@ -90,7 +99,8 @@ export default function PotreradaManageAnimalsModal({
             const { error } = await supabase
                 .from('animales')
                 .update(updatePayload)
-                .eq('id', animalId);
+                .eq('id', animalId)
+                .eq('estado', 'activo');
 
             if (error) throw error;
             await onRefresh();
@@ -106,12 +116,21 @@ export default function PotreradaManageAnimalsModal({
             onShowUpsell();
             return;
         }
+        const animalObj = animalesFinca.find(a => a.id === animalId);
+        if (animalObj && !isAnimalActivo(animalObj)) {
+            await showAlert(
+                'Los animales vendidos o inactivos no se pueden mover ni quitar del lote.',
+                { title: 'Movimiento no permitido', variant: 'warning' }
+            );
+            return;
+        }
         setUpdatingAnimal(animalId);
         try {
             const { error } = await supabase
                 .from('animales')
                 .update({ id_potrerada: null, id_potrero_actual: null })
-                .eq('id', animalId);
+                .eq('id', animalId)
+                .eq('estado', 'activo');
 
             if (error) throw error;
             await onRefresh();
@@ -126,7 +145,7 @@ export default function PotreradaManageAnimalsModal({
         const matchesSearch = a.numero_chapeta.toLowerCase().includes(searchTerm.toLowerCase()) ||
             a.nombre_propietario.toLowerCase().includes(searchTerm.toLowerCase());
         const isNotAlreadyInThisPot = a.id_potrerada !== managingPotrerada.id;
-        const isActivo = a.estado === 'activo';
+        const isActivo = isAnimalActivo(a);
         const matchesPropietario = !filterPropietario || a.nombre_propietario === filterPropietario;
         const matchesPotrerada = !filterPotreradaActual ||
             (filterPotreradaActual === '__sin_lote__' ? !a.id_potrerada : a.potreradaNombre === filterPotreradaActual);
@@ -134,16 +153,19 @@ export default function PotreradaManageAnimalsModal({
     });
 
     const propietariosOptions = [...new Set(
-        animalesFinca.filter(a => a.estado === 'activo' && a.id_potrerada !== managingPotrerada.id)
+        animalesFinca.filter(a => isAnimalActivo(a) && a.id_potrerada !== managingPotrerada.id)
             .map(a => a.nombre_propietario).filter(Boolean)
     )].sort();
 
     const potreradasOptions = [...new Set(
-        animalesFinca.filter(a => a.estado === 'activo' && a.id_potrerada !== managingPotrerada.id)
+        animalesFinca.filter(a => isAnimalActivo(a) && a.id_potrerada !== managingPotrerada.id)
             .map(a => a.potreradaNombre || '')
     )].sort();
 
-    const animalesEnLoteCount = animalesFinca.filter(a => a.id_potrerada === managingPotrerada.id).length;
+    const animalesEnLote = animalesFinca.filter(
+        a => a.id_potrerada === managingPotrerada.id && isAnimalActivo(a)
+    );
+    const animalesEnLoteCount = animalesEnLote.length;
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -229,10 +251,9 @@ export default function PotreradaManageAnimalsModal({
 
                         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             {(() => {
-                                const filtrados = animalesFinca.filter(a =>
-                                    a.id_potrerada === managingPotrerada.id &&
-                                    (a.numero_chapeta.toLowerCase().includes(searchTermEnLote.toLowerCase()) ||
-                                        a.nombre_propietario.toLowerCase().includes(searchTermEnLote.toLowerCase()))
+                                const filtrados = animalesEnLote.filter(a =>
+                                    a.numero_chapeta.toLowerCase().includes(searchTermEnLote.toLowerCase()) ||
+                                    a.nombre_propietario.toLowerCase().includes(searchTermEnLote.toLowerCase())
                                 );
 
                                 if (filtrados.length === 0) {
@@ -243,32 +264,24 @@ export default function PotreradaManageAnimalsModal({
                                     );
                                 }
 
-                                return filtrados.map(a => {
-                                    const esVendido = a.estado === 'vendido';
-                                    return (
-                                        <div key={a.id} className="glass-panel" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', background: esVendido ? 'var(--warning-soft-bg)' : 'var(--surface-subtle)', opacity: esVendido ? 0.78 : 1 }}>
-                                            <div style={{ minWidth: 0 }}>
-                                                <div style={{ fontWeight: 'bold', fontSize: '0.95rem', textDecoration: esVendido ? 'line-through' : 'none', color: esVendido ? 'var(--text-muted)' : 'inherit' }}>#{a.numero_chapeta}</div>
-                                                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nombre_propietario}</div>
-                                                {esVendido && (
-                                                    <div style={{ fontSize: '0.6rem', fontWeight: 'bold', color: 'var(--warning)', background: 'var(--warning-soft-bg)', padding: '1px 5px', borderRadius: '6px', display: 'inline-block', marginTop: '2px' }}>VENDIDO</div>
-                                                )}
-                                            </div>
-                                            {!esVendido && (
-                                                <button
-                                                    type="button"
-                                                    disabled={updatingAnimal === a.id}
-                                                    onClick={() => handleRemoveAnimal(a.id)}
-                                                    aria-label={`Quitar animal #${a.numero_chapeta} del lote`}
-                                                    className="btn-icon potreradas-manage-action-btn"
-                                                    style={{ color: 'var(--error)', padding: '6px', flexShrink: 0 }}
-                                                >
-                                                    {updatingAnimal === a.id ? '...' : <Trash2 size={16} aria-hidden="true" />}
-                                                </button>
-                                            )}
+                                return filtrados.map(a => (
+                                    <div key={a.id} className="glass-panel" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', background: 'var(--surface-subtle)' }}>
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{ fontWeight: 'bold', fontSize: '0.95rem' }}>#{a.numero_chapeta}</div>
+                                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nombre_propietario}</div>
                                         </div>
-                                    );
-                                });
+                                        <button
+                                            type="button"
+                                            disabled={updatingAnimal === a.id}
+                                            onClick={() => handleRemoveAnimal(a.id)}
+                                            aria-label={`Quitar animal #${a.numero_chapeta} del lote`}
+                                            className="btn-icon potreradas-manage-action-btn"
+                                            style={{ color: 'var(--error)', padding: '6px', flexShrink: 0 }}
+                                        >
+                                            {updatingAnimal === a.id ? '...' : <Trash2 size={16} aria-hidden="true" />}
+                                        </button>
+                                    </div>
+                                ));
                             })()}
                         </div>
                     </div>

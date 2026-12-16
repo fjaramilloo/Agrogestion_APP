@@ -42,11 +42,12 @@ export default function PotreradaMoveAnimalsModal({
 
     const currentLevel = STAGE_LEVELS[normalizeEtapa(detailData.potrerada.etapa)] || 0;
     const selectedTargetPot = potreradas.find(p => p.id === targetPotreradaId);
-    const hasTorosEnOrigen = detailData.animales.some(
-        a => (!a.estado || a.estado === 'activo') && esToroEntero(a)
-    );
+    const isAnimalActivo = (animal: PotreradaDetailData['animales'][number]) =>
+        !animal.estado || animal.estado === 'activo';
+    const activeAnimales = detailData.animales.filter(isAnimalActivo);
+    const hasTorosEnOrigen = activeAnimales.some(a => esToroEntero(a));
     const isAnimalEligibleForTarget = (animal: PotreradaDetailData['animales'][number], targetPot = selectedTargetPot) =>
-        !targetPot || puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPot.etapa);
+        isAnimalActivo(animal) && (!targetPot || puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPot.etapa));
 
     const handleTargetChange = (newTargetId: string) => {
         setTargetPotreradaId(newTargetId);
@@ -77,8 +78,7 @@ export default function PotreradaMoveAnimalsModal({
 
     const handleSelectAllAnimals = () => {
         const term = searchMoveAnimals.toLowerCase().trim();
-        const visibleAnimals = detailData.animales.filter(a =>
-            (!a.estado || a.estado === 'activo') &&
+        const visibleAnimals = activeAnimales.filter(a =>
             isAnimalEligibleForTarget(a) && (
                 !term ||
                 a.numero_chapeta.toLowerCase().includes(term) ||
@@ -112,6 +112,14 @@ export default function PotreradaMoveAnimalsModal({
             }
         }
         const ids = Array.from(selectedAnimalsToMove);
+        const nonActive = ids.filter(id => {
+            const animal = detailData.animales.find(a => a.id === id);
+            return animal && !isAnimalActivo(animal);
+        });
+        if (nonActive.length > 0) {
+            await showAlert('Los animales vendidos o inactivos no se pueden mover de lote.', { title: 'Movimiento no permitido', variant: 'warning' });
+            return;
+        }
         if (targetPotCheck) {
             const ineligible = ids.filter(id => {
                 const animal = detailData.animales.find(a => a.id === id);
@@ -151,7 +159,7 @@ export default function PotreradaMoveAnimalsModal({
                         ...cebaPatch,
                     };
 
-                    return supabase.from('animales').update(payload).eq('id', id);
+                    return supabase.from('animales').update(payload).eq('id', id).eq('estado', 'activo');
                 });
 
                 const results = await Promise.all(updates);
@@ -164,7 +172,8 @@ export default function PotreradaMoveAnimalsModal({
                         id_potrerada: targetPotreradaId,
                         id_potrero_actual: targetPotreroId
                     })
-                    .in('id', ids);
+                    .in('id', ids)
+                    .eq('estado', 'activo');
                 if (error) throw error;
             }
 
@@ -318,19 +327,18 @@ export default function PotreradaMoveAnimalsModal({
                                 fontWeight: '600',
                             }}
                         >
-                            {selectedAnimalsToMove.size === detailData.animales.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
+                            {activeAnimales.length > 0 && selectedAnimalsToMove.size === activeAnimales.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
                         </button>
                     </div>
                 </div>
                 <div style={{ flex: 1, maxHeight: isMobile ? undefined : '280px', overflowY: 'auto', padding: isMobile ? '0 16px 12px' : '0 24px 16px' }}>
-                    {detailData.animales.length === 0 ? (
+                    {activeAnimales.length === 0 ? (
                         <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px', fontSize: '0.9rem' }}>
-                            Esta potrerada no tiene animales.
+                            Esta potrerada no tiene animales activos.
                         </div>
                     ) : (() => {
                         const term = searchMoveAnimals.toLowerCase().trim();
-                        const filtered = detailData.animales
-                            .filter(a => !a.estado || a.estado === 'activo')
+                        const filtered = activeAnimales
                             .slice()
                             .sort((a, b) => a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true }))
                             .filter(a =>
