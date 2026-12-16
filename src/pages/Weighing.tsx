@@ -31,6 +31,7 @@ interface AnimalPreview {
     tipo_macho?: 'novillo' | 'toro' | 'torete';
     fecha_castracion?: string | null;
     nombre_propietario?: string;
+    caracteristica?: string | null;
     potrerada_nombre?: string;
     id_potrerada?: string | null;
 }
@@ -124,6 +125,7 @@ export default function Weighing() {
                     tipo_macho: a.tipo_macho as any,
                     fecha_castracion: a.fecha_castracion,
                     nombre_propietario: a.nombre_propietario,
+                    caracteristica: a.caracteristica || null,
                     potrerada_nombre: potNombre || undefined,
                     id_potrerada: a.id_potrerada
                 };
@@ -141,7 +143,7 @@ export default function Weighing() {
                     fetchAllSupabasePages((from, to, signal) => {
                         const q = supabase
                             .from('animales')
-                            .select('id, numero_chapeta, peso_ingreso, peso_compra, fecha_ingreso, etapa, ok_ceba, sexo, tipo_macho, fecha_castracion, nombre_propietario, id_potrerada, potreradas:potreradas!animales_id_potrerada_fkey(nombre, etapa)')
+                            .select('id, numero_chapeta, peso_ingreso, peso_compra, fecha_ingreso, etapa, ok_ceba, sexo, tipo_macho, fecha_castracion, caracteristica, nombre_propietario, id_potrerada, potreradas:potreradas!animales_id_potrerada_fkey(nombre, etapa)')
                             .eq('id_finca', fincaId)
                             .eq('estado', 'activo')
                             .or('is_deleted.is.null,is_deleted.eq.false')
@@ -193,6 +195,7 @@ export default function Weighing() {
                             tipo_macho: a.tipo_macho,
                             fecha_castracion: a.fecha_castracion,
                             nombre_propietario: a.nombre_propietario,
+                            caracteristica: a.caracteristica || null,
                             potrerada_nombre: potObj?.nombre || undefined,
                             id_potrerada: a.id_potrerada
                         };
@@ -346,6 +349,7 @@ export default function Weighing() {
                     tipo_macho: cached.tipo_macho as any,
                     fecha_castracion: cached.fecha_castracion,
                     nombre_propietario: cached.nombre_propietario,
+                    caracteristica: cached.caracteristica || null,
                     potrerada_nombre: potNombre,
                     id_potrerada: cached.id_potrerada
                 };
@@ -362,7 +366,7 @@ export default function Weighing() {
                     .from('animales')
                     .select(`
                         id, numero_chapeta, peso_ingreso, peso_compra, fecha_ingreso, etapa, ok_ceba,
-                        fecha_ingreso_ceba, peso_ingreso_ceba, sexo, tipo_macho, fecha_castracion,
+                        fecha_ingreso_ceba, peso_ingreso_ceba, sexo, tipo_macho, fecha_castracion, caracteristica,
                         nombre_propietario, id_potrerada,
                         potreradas:potreradas!animales_id_potrerada_fkey(nombre, etapa),
                         registros_pesaje(peso, fecha, gmp_calculada, gdp_calculada, is_deleted)
@@ -397,6 +401,7 @@ export default function Weighing() {
                         tipo_macho: data.tipo_macho as any,
                         fecha_castracion: data.fecha_castracion,
                         nombre_propietario: data.nombre_propietario,
+                        caracteristica: (data as any).caracteristica || null,
                         potrerada_nombre: potObj?.nombre || undefined,
                         id_potrerada: data.id_potrerada
                     };
@@ -903,6 +908,22 @@ export default function Weighing() {
                                 {animal.nombre_propietario && (
                                     <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '4px' }}>
                                         Marca/Propietario: <span style={{ color: 'var(--text-light)' }}>{animal.nombre_propietario}</span>
+                                    </div>
+                                )}
+                                {animal.caracteristica && (
+                                    <div style={{ marginTop: '6px' }}>
+                                        <span style={{
+                                            display: 'inline-block',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 600,
+                                            padding: '2px 10px',
+                                            borderRadius: '999px',
+                                            backgroundColor: 'var(--surface-subtle)',
+                                            border: '1px solid var(--border-strong)',
+                                            color: 'var(--text-main)',
+                                        }}>
+                                            {animal.caracteristica}
+                                        </span>
                                     </div>
                                 )}
                             </div>

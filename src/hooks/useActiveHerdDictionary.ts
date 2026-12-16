@@ -21,6 +21,7 @@ export interface ActiveHerdAnimal {
     peso_compra?: number;
     fecha_ingreso: string;
     etapa: string;
+    caracteristica?: string | null;
     fecha_ingreso_ceba?: string | null;
     peso_ingreso_ceba?: number | null;
     potreroNombre: string;
@@ -44,6 +45,7 @@ interface RawSupabaseAnimalRow {
     fecha_ingreso?: string | null;
     etapa: string;
     estado?: string | null;
+    caracteristica?: string | null;
     fecha_ingreso_ceba?: string | null;
     peso_ingreso_ceba?: number | null;
     potreros?: { nombre?: string | null } | { nombre?: string | null }[] | null;
@@ -138,6 +140,7 @@ export function useActiveHerdDictionary(
                             peso_compra: c.peso_compra,
                             fecha_ingreso: fechaBase,
                             etapa: c.etapa,
+                            caracteristica: c.caracteristica || null,
                             fecha_ingreso_ceba: c.fecha_ingreso_ceba || null,
                             peso_ingreso_ceba: c.peso_ingreso_ceba ?? null,
                             potreroNombre: c.potrero_nombre || 'Sin potrero',
@@ -177,6 +180,7 @@ export function useActiveHerdDictionary(
                         fecha_ingreso,
                         etapa,
                         estado,
+                        caracteristica,
                         fecha_ingreso_ceba,
                         peso_ingreso_ceba,
                         potreros (nombre),
@@ -230,6 +234,7 @@ export function useActiveHerdDictionary(
                         peso_compra: a.peso_compra ?? undefined,
                         fecha_ingreso: fechaBase,
                         etapa: a.etapa,
+                        caracteristica: a.caracteristica || null,
                         fecha_ingreso_ceba: a.fecha_ingreso_ceba || null,
                         peso_ingreso_ceba: a.peso_ingreso_ceba ?? null,
                         potreroNombre,

@@ -50,6 +50,7 @@ interface RawSaleAnimalInput {
     peso_compra?: number | null;
     fecha_ingreso?: string | null;
     etapa: string;
+    caracteristica?: string | null;
     fecha_ingreso_ceba?: string | null;
     peso_ingreso_ceba?: number | null;
     potreroNombre?: string;
@@ -70,6 +71,7 @@ interface AnimalVenta {
     propietario: string;
     id_animal?: string;
     etapa?: string;
+    caracteristica?: string | null;
     validado: boolean;
     error?: string;
     advertencia_fecha?: string;
@@ -355,6 +357,7 @@ export default function Sales() {
                 advertencia_fecha: advertenciaFecha,
                 id_animal: animalEncontrado.id,
                 etapa: animalEncontrado.etapa,
+                caracteristica: animalEncontrado.caracteristica || null,
                 propietario: animalEncontrado.nombre_propietario || '',
                 ultimo_peso: ultimoPeso,
                 ultima_fecha: ultimaFecha,
@@ -402,6 +405,7 @@ export default function Sales() {
                         peso_compra: cached.peso_compra,
                         fecha_ingreso: cached.fecha_ingreso,
                         etapa: cached.etapa,
+                        caracteristica: cached.caracteristica || null,
                         fecha_ingreso_ceba: cached.fecha_ingreso_ceba,
                         peso_ingreso_ceba: cached.peso_ingreso_ceba,
                         potreroNombre: cached.potrero_nombre,
@@ -424,6 +428,7 @@ export default function Sales() {
                         peso_compra,
                         fecha_ingreso,
                         etapa,
+                        caracteristica,
                         fecha_ingreso_ceba,
                         peso_ingreso_ceba,
                         potreros (nombre),
@@ -1250,7 +1255,10 @@ export default function Sales() {
                                 className="sales-suggestion-chip"
                             >
                                 <strong>#{item.numero_chapeta}</strong>
-                                <span>{item.ultimo_peso} kg · {item.nombre_propietario || 'Sin dueño'}</span>
+                                <span>
+                                    {item.caracteristica ? `${item.caracteristica} · ` : ''}
+                                    {item.ultimo_peso} kg · {item.nombre_propietario || 'Sin dueño'}
+                                </span>
                             </button>
                         ))}
                     </div>
@@ -1261,7 +1269,8 @@ export default function Sales() {
                     <div className="sales-quick-preview">
                         <CheckCircle2 size={16} color="var(--success)" aria-hidden="true" />
                         <span>
-                            <strong>#{quickMatched.numero_chapeta}</strong> · Último: <b>{quickMatched.ultimo_peso} kg</b> ·{' '}
+                            <strong>#{quickMatched.numero_chapeta}</strong>
+                            {quickMatched.caracteristica ? ` · ${quickMatched.caracteristica}` : ''} · Último: <b>{quickMatched.ultimo_peso} kg</b> ·{' '}
                             {quickMatched.propietario || 'Sin marca'} · {quickMatched.potreroNombre || 'Sin potrero'}
                             {quickMatched.es_estimado ? ' (Peso estimado cargado)' : ''}
                         </span>
@@ -1483,7 +1492,10 @@ export default function Sales() {
                                             )}
                                             <td className="sales-col-marca" style={{ padding: '16px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                                                 <span className="trade-cell-label" style={{ marginBottom: '2px' }}>Marca</span>
-                                                <span>{a.propietario || '-'}</span>
+                                                <span>
+                                                    {a.propietario || '-'}
+                                                    {a.caracteristica ? ` · ${a.caracteristica}` : ''}
+                                                </span>
                                             </td>
                                             <td className="trade-col-actions" style={{ padding: '16px' }}>
                                                 <button

@@ -67,12 +67,17 @@ export default function InventoryDetailModal({
     const [validatingEditChapeta, setValidatingEditChapeta] = useState(false);
     const [isEditChapetaTaken, setIsEditChapetaTaken] = useState(false);
 
+    // Edición de característica (Exclusivo Admin)
+    const [isEditingCaract, setIsEditingCaract] = useState(false);
+    const [editCaractVal, setEditCaractVal] = useState('');
+
     // Edición de pesajes
     const [editingPesaje, setEditingPesaje] = useState<{ id: string; fecha: string; peso: string } | null>(null);
 
     useEffect(() => {
         let cancelled = false;
         setIsEditingChapeta(false);
+        setIsEditingCaract(false);
         setEditingPesaje(null);
         setEditChapetaError('');
 
@@ -205,6 +210,31 @@ export default function InventoryDetailModal({
             setEditChapetaError('');
         } catch (err: any) {
             setEditChapetaError('Error al guardar: ' + err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleGuardarCaracteristica = async () => {
+        if (!fincaId) return;
+        const nueva = editCaractVal.trim() || null;
+        setSaving(true);
+        try {
+            const { error: errUpd } = await supabase
+                .from('animales')
+                .update({ caracteristica: nueva })
+                .eq('id', animal.id);
+            if (errUpd) throw errUpd;
+
+            onAnimalUpdated(animal.id, { caracteristica: nueva });
+            try {
+                if (localDB?.animalesCache) {
+                    await localDB.animalesCache.update(animal.id, { caracteristica: nueva });
+                }
+            } catch { /* noop */ }
+            setIsEditingCaract(false);
+        } catch (err: any) {
+            await showAlert('Error al guardar característica: ' + err.message, { title: 'Error', variant: 'error' });
         } finally {
             setSaving(false);
         }
@@ -565,7 +595,103 @@ export default function InventoryDetailModal({
                                     </span>
                                 </>
                             )}
+
+                            {!isEditingCaract && animal.caracteristica && (
+                                <>
+                                    <span style={{ color: 'var(--text-faint)', fontSize: '0.8rem' }}>•</span>
+                                    <span style={{
+                                        backgroundColor: 'var(--surface-subtle)',
+                                        border: '1px solid var(--border-strong)',
+                                        color: 'var(--text-main)',
+                                        padding: '2px 8px',
+                                        borderRadius: '999px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                    }}>
+                                        {animal.caracteristica}
+                                    </span>
+                                </>
+                            )}
+
+                            {isAdmin && !isEditingCaract && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditCaractVal(animal.caracteristica || '');
+                                        setIsEditingCaract(true);
+                                    }}
+                                    style={{
+                                        width: 'auto',
+                                        padding: '2px 8px',
+                                        borderRadius: '999px',
+                                        backgroundColor: 'transparent',
+                                        border: '1px dashed var(--border-strong)',
+                                        color: 'var(--text-muted)',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                        textTransform: 'none',
+                                        letterSpacing: 'normal',
+                                        boxShadow: 'none',
+                                        minHeight: '24px',
+                                    }}
+                                >
+                                    {animal.caracteristica ? 'Editar caract.' : '+ Característica'}
+                                </button>
+                            )}
                         </div>
+
+                        {isAdmin && isEditingCaract && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                                <input
+                                    type="text"
+                                    maxLength={40}
+                                    aria-label="Característica del animal"
+                                    value={editCaractVal}
+                                    onChange={e => setEditCaractVal(e.target.value)}
+                                    placeholder="Ej: Negro, hosco, mocho..."
+                                    style={{
+                                        padding: '6px 10px',
+                                        borderRadius: '6px',
+                                        border: '1px solid var(--primary)',
+                                        backgroundColor: 'var(--bg-input)',
+                                        color: 'var(--text-main)',
+                                        fontSize: '0.9rem',
+                                        width: '200px',
+                                        marginBottom: 0,
+                                    }}
+                                    autoFocus={!isMobile}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleGuardarCaracteristica}
+                                    disabled={saving}
+                                    style={{
+                                        width: 'auto',
+                                        padding: '6px 12px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.8rem',
+                                        textTransform: 'none',
+                                        letterSpacing: 'normal',
+                                        minHeight: isMobile ? '40px' : undefined,
+                                    }}
+                                >
+                                    Guardar
+                                </button>
+                                <button
+                                    type="button"
+                                    className="inventory-btn-ghost"
+                                    onClick={() => setIsEditingCaract(false)}
+                                    style={{
+                                        padding: '6px 10px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.8rem',
+                                        minHeight: isMobile ? '40px' : undefined,
+                                    }}
+                                >
+                                    Cancelar
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {/* Right action buttons: Subtle Edit + Subtle Trash + Close */}

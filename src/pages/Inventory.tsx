@@ -124,6 +124,7 @@ export default function Inventory() {
                         especie: 'bovino',
                         sexo: a.sexo || 'M',
                         tipo_macho: a.tipo_macho,
+                        caracteristica: a.caracteristica || null,
                         etapa: a.etapa,
                         peso_ingreso: a.peso_ingreso || 0,
                         peso_compra: a.peso_compra,
@@ -166,7 +167,7 @@ export default function Inventory() {
                     const q = supabase
                         .from('animales')
                         .select(`
-                            id, numero_chapeta, nombre_propietario, especie, sexo, tipo_macho, etapa,
+                            id, numero_chapeta, nombre_propietario, especie, sexo, tipo_macho, etapa, caracteristica,
                             peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba,
                             peso_ingreso_ceba, estado, id_potrerada, creado_en,
                             potreradas:potreradas!animales_id_potrerada_fkey ( nombre ),
@@ -266,6 +267,7 @@ export default function Inventory() {
                             numero_chapeta: a.numero_chapeta,
                             nombre_propietario: a.nombre_propietario,
                             etapa: a.etapa,
+                            caracteristica: a.caracteristica || null,
                             estado: 'activo' as const,
                             peso_ingreso: a.peso_ingreso,
                             peso_compra: a.peso_compra,
@@ -344,9 +346,11 @@ export default function Inventory() {
     const sortedAndFilteredAnimals = useMemo(() => {
         return animales
             .filter(a => {
-                const matchesSearch = a.numero_chapeta.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                    a.nombre_propietario.toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-                    (a.potreradaNombre || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase());
+                const term = debouncedSearchTerm.toLowerCase();
+                const matchesSearch = a.numero_chapeta.toLowerCase().includes(term) ||
+                    a.nombre_propietario.toLowerCase().includes(term) ||
+                    (a.potreradaNombre || '').toLowerCase().includes(term) ||
+                    (a.caracteristica || '').toLowerCase().includes(term);
                 const matchesEtapa = filterEtapa ? a.etapa === filterEtapa : true;
                 const matchesPotrero = filterPotrero ? a.potreroNombre === filterPotrero : true;
                 const matchesPotrerada = filterPotrerada ? a.potreradaNombre === filterPotrerada : true;
@@ -494,8 +498,8 @@ export default function Inventory() {
                     <Search size={18} aria-hidden="true" className="inventory-search-icon" />
                     <input
                         type="search"
-                        aria-label="Buscar por chapeta, propietario o potrerada"
-                        placeholder="Buscar chapeta, propietario o lote..."
+                        aria-label="Buscar por chapeta, propietario, lote o característica"
+                        placeholder="Buscar chapeta, dueño, lote o caract..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="inventory-search-input"
@@ -688,7 +692,22 @@ export default function Inventory() {
                                             <span className="inventory-mobile-cue">Ver ficha ›</span>
                                         </td>
                                         <td className="inventory-col-meta" style={{ padding: '16px' }}>
-                                            <div style={{ fontWeight: '500' }}>{animal.nombre_propietario}</div>
+                                            <div style={{ fontWeight: '500', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <span>{animal.nombre_propietario}</span>
+                                                {animal.caracteristica && (
+                                                    <span style={{
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 600,
+                                                        padding: '2px 8px',
+                                                        borderRadius: '999px',
+                                                        backgroundColor: 'var(--surface-subtle)',
+                                                        border: '1px solid var(--border-strong)',
+                                                        color: 'var(--text-secondary)',
+                                                    }}>
+                                                        {animal.caracteristica}
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div style={{ fontSize: '0.8rem', opacity: 0.75, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                                                 {animal.etapa} • <span style={{ color: 'var(--primary-light)', fontStyle: 'italic', textTransform: 'capitalize' }}>{animal.potreradaNombre}</span>
                                                 <span style={{ marginLeft: '8px', opacity: 0.85 }}>({animal.potreroNombre})</span>

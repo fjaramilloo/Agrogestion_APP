@@ -27,6 +27,7 @@ export interface AnimalCacheItem {
   observaciones_venta?: string;
   precio_venta?: number;
   proveedor_compra?: string;
+  caracteristica?: string | null;
   registros_pesaje?: any[];
   updated_at: string;
 }
@@ -157,6 +158,7 @@ export interface CompraOfflineQueueItem {
     numero_chapeta: string;
     peso_ingreso: string;
     propietario: string;
+    caracteristica?: string;
   }>;
   selectedProveedor: string;
   observaciones: string;

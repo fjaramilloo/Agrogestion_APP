@@ -43,6 +43,7 @@ interface AnimalCompra {
     peso_ingreso: string;
     peso_compra?: string;
     propietario: string;
+    caracteristica?: string;
     id_potrerada?: string;
     sexo?: string;
     tipo_macho?: 'novillo' | 'toro';
@@ -57,6 +58,7 @@ interface PurchaseDraft {
     observaciones: string;
     incluirPesoCompra: boolean;
     pesoCompraTotal: string;
+    incluirCaracteristica?: boolean;
     animales: AnimalCompra[];
 }
 
@@ -83,7 +85,7 @@ export default function Purchase() {
     const { confirmAction, promptInput, toast } = useFeedback();
     const isMobile = useIsMobile();
     const { isBloqueado } = getLicenseBlockState(licenciaInfo, true);
-    const { existingTags, lastTags, refreshHerd, addTagsOptimistic } = useActiveHerdDictionary(fincaId, isOnline, modoCampo);
+    const { activeAnimals, existingTags, lastTags, refreshHerd, addTagsOptimistic } = useActiveHerdDictionary(fincaId, isOnline, modoCampo);
 
     const draftKey = fincaId ? `agrogestion_draft_compra_${fincaId}` : null;
 
@@ -106,12 +108,15 @@ export default function Purchase() {
     const [configExpanded, setConfigExpanded] = useState(true);
     const [showBulkGenerator, setShowBulkGenerator] = useState(false);
     const [showNoteField, setShowNoteField] = useState(false);
+    const [incluirCaracteristica, setIncluirCaracteristica] = useState(false);
+    const [showQuickCaracteristica, setShowQuickCaracteristica] = useState(false);
     const [editingOwnerRow, setEditingOwnerRow] = useState<number | null>(null);
 
     // Captura rápida 1-a-1 (Modo Manga/Corral)
     const [quickTag, setQuickTag] = useState('');
     const [quickWeight, setQuickWeight] = useState('');
     const [quickOwner, setQuickOwner] = useState('');
+    const [quickCaracteristica, setQuickCaracteristica] = useState('');
     const [quickCaptureError, setQuickCaptureError] = useState('');
     const quickTagRef = useRef<HTMLInputElement | null>(null);
     const quickWeightRef = useRef<HTMLInputElement | null>(null);
@@ -158,6 +163,7 @@ export default function Purchase() {
             setObservaciones(draft.observaciones || '');
             setIncluirPesoCompra(Boolean(draft.incluirPesoCompra));
             setPesoCompraTotal(draft.pesoCompraTotal || '');
+            setIncluirCaracteristica(Boolean(draft.incluirCaracteristica));
             setAnimales(Array.isArray(draft.animales) ? draft.animales : []);
             setDraftRestoredBanner((draft.animales?.length || 0) > 0);
             if (draft.selectedProveedor && isMobileRef.current) {
@@ -176,8 +182,21 @@ export default function Purchase() {
         observaciones,
         incluirPesoCompra,
         pesoCompraTotal,
+        incluirCaracteristica,
         animales,
-    }), [fechaIngreso, selectedProveedor, selectedPropietario, selectedPotrerada, observaciones, incluirPesoCompra, pesoCompraTotal, animales]);
+    }), [fechaIngreso, selectedProveedor, selectedPropietario, selectedPotrerada, observaciones, incluirPesoCompra, pesoCompraTotal, incluirCaracteristica, animales]);
+
+    const caracteristicaSuggestions = useMemo(() => {
+        const base = ['Negro', 'Hosco', 'Blanco', 'Manchado', 'Rojo', 'Barcino', 'Mocho'];
+        const set = new Set<string>(base);
+        activeAnimals.forEach(a => {
+            if (a.caracteristica?.trim()) set.add(a.caracteristica.trim());
+        });
+        animales.forEach(a => {
+            if (a.caracteristica?.trim()) set.add(a.caracteristica.trim());
+        });
+        return Array.from(set);
+    }, [activeAnimals, animales]);
 
     const shouldPersistDraft = useCallback(
         (d: PurchaseDraft) => d.animales.length > 0 || Boolean(d.selectedProveedor),
@@ -327,12 +346,14 @@ export default function Purchase() {
             numero_chapeta: normalizedQuickTag,
             peso_ingreso: quickWeight,
             propietario: ownerToUse,
+            ...(quickCaracteristica.trim() ? { caracteristica: quickCaracteristica.trim() } : {}),
         };
 
         // Insertar al inicio para tener el último animal capturado siempre a la vista
         setAnimales(prev => [nuevo, ...prev]);
         setQuickTag('');
         setQuickWeight('');
+        setQuickCaracteristica('');
         setQuickCaptureError('');
         setMsjExito('');
         if (isMobile && selectedProveedor) {
@@ -551,6 +572,7 @@ export default function Purchase() {
                     fecha_ingreso: fechaIngreso,
                     proveedor_compra: selectedProveedor,
                     observaciones_compra: observaciones,
+                    caracteristica: a.caracteristica?.trim() || null,
                     etapa: 'levante',
                     especie: 'bovino',
                     sexo: 'M',
@@ -604,8 +626,11 @@ export default function Purchase() {
         setQuickTag('');
         setQuickWeight('');
         setQuickOwner('');
+        setQuickCaracteristica('');
         setQuickCaptureError('');
         setShowNoteField(false);
+        setShowQuickCaracteristica(false);
+        setIncluirCaracteristica(false);
         setConfigExpanded(true);
     };
 
@@ -1169,6 +1194,18 @@ export default function Purchase() {
                                     />
                                 </div>
                             )}
+
+                            <label htmlFor="checkCaracteristicaCompra" className="purchase-checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    id="checkCaracteristicaCompra"
+                                    checked={incluirCaracteristica}
+                                    onChange={e => setIncluirCaracteristica(e.target.checked)}
+                                    className="purchase-checkbox-input"
+                                    disabled={loading}
+                                />
+                                <span>¿Registrar Característica en la lista? (opcional)</span>
+                            </label>
                         </div>
                     </div>
                 </div>
@@ -1270,6 +1307,49 @@ export default function Purchase() {
                             </select>
                         </div>
                     )}
+
+                    {(showQuickCaracteristica || incluirCaracteristica || quickCaracteristica) ? (
+                        <div className="trade-quick-capture__field trade-quick-capture__field--full">
+                            <div className="trade-label-row">
+                                <label htmlFor="quick-add-caracteristica">Característica (opcional)</label>
+                                {!incluirCaracteristica && !quickCaracteristica && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowQuickCaracteristica(false)}
+                                        className="trade-collapse-btn"
+                                        style={{ minHeight: '26px', padding: '2px 8px', fontSize: '0.72rem' }}
+                                    >
+                                        Ocultar
+                                    </button>
+                                )}
+                            </div>
+                            <input
+                                id="quick-add-caracteristica"
+                                type="text"
+                                maxLength={40}
+                                list="purchase-caracteristicas-datalist"
+                                placeholder="Ej: Negro, hosco, manchado, mocho..."
+                                value={quickCaracteristica}
+                                onChange={e => setQuickCaracteristica(e.target.value)}
+                                style={{ marginBottom: 0 }}
+                            />
+                            <datalist id="purchase-caracteristicas-datalist">
+                                {caracteristicaSuggestions.map(opt => (
+                                    <option key={opt} value={opt} />
+                                ))}
+                            </datalist>
+                        </div>
+                    ) : (
+                        <div className="trade-quick-capture__field trade-quick-capture__field--full">
+                            <button
+                                type="button"
+                                onClick={() => setShowQuickCaracteristica(true)}
+                                className="trade-note-toggle-btn"
+                            >
+                                + Característica (opcional)
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {quickTagDupList && !quickCaptureError && (
@@ -1323,7 +1403,9 @@ export default function Purchase() {
                 </form>
             )}
 
-            {animales.length > 0 && (
+            {animales.length > 0 && (() => {
+                const showCaracteristicaCol = incluirCaracteristica || animales.some(item => Boolean(item.caracteristica?.trim()));
+                return (
                 <div className="glass-panel trade-table-panel">
                     <table className="trade-table purchase-table">
                         <thead>
@@ -1332,6 +1414,7 @@ export default function Purchase() {
                                 <th>Nro. Chapeta</th>
                                 <th>Peso Entrada (kg)</th>
                                 <th>Propietario</th>
+                                {showCaracteristicaCol && <th>Característica</th>}
                                 <th style={{ width: '50px' }}><span className="trade-visually-hidden">Eliminar</span></th>
                             </tr>
                         </thead>
@@ -1417,6 +1500,21 @@ export default function Purchase() {
                                                 </>
                                             )}
                                         </td>
+                                        {showCaracteristicaCol && (
+                                            <td className="purchase-col-caract" style={{ padding: '8px 16px' }}>
+                                                <label htmlFor={`purchase-caract-${index}`} className="trade-cell-label">Característica</label>
+                                                <input
+                                                    id={`purchase-caract-${index}`}
+                                                    type="text"
+                                                    maxLength={40}
+                                                    list="purchase-caracteristicas-datalist"
+                                                    placeholder="Opcional..."
+                                                    value={a.caracteristica || ''}
+                                                    onChange={e => updateAnimal(index, 'caracteristica', e.target.value)}
+                                                    style={{ marginBottom: 0, padding: '10px' }}
+                                                />
+                                            </td>
+                                        )}
                                         <td className="trade-col-actions" style={{ padding: '16px' }}>
                                             <button
                                                 type="button"
@@ -1452,7 +1550,8 @@ export default function Purchase() {
                         variant="primary"
                     />
                 </div>
-            )}
+                );
+            })()}
 
             {showReport && reportData && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, overflowY: 'auto' }}>

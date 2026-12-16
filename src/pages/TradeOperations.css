@@ -824,6 +824,10 @@
     grid-area: prop;
   }
 
+  .purchase-col-caract {
+    grid-column: 1 / -1;
+  }
+
   /* Grid de tarjeta de Venta */
   .sales-table tbody tr {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

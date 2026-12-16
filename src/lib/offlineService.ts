@@ -115,7 +115,7 @@ export async function sincronizarCacheFinca(fincaId: string): Promise<void> {
             .from('animales')
             .select(`
               id, numero_chapeta, nombre_propietario, etapa, estado,
-              ok_ceba, sexo, tipo_macho, fecha_castracion,
+              ok_ceba, sexo, tipo_macho, fecha_castracion, caracteristica,
               peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba, peso_ingreso_ceba,
               id_potrerada, id_potrero_actual,
               potreros ( nombre ),
@@ -546,6 +546,7 @@ export async function sincronizarCacheFinca(fincaId: string): Promise<void> {
           sexo: a.sexo,
           tipo_macho: a.tipo_macho,
           fecha_castracion: a.fecha_castracion,
+          caracteristica: a.caracteristica || null,
           peso_ingreso: a.peso_ingreso,
           peso_compra: a.peso_compra,
           fecha_ingreso: a.fecha_ingreso,
@@ -862,6 +863,7 @@ export interface CompraOfflineAnimalInput {
   numero_chapeta: string;
   peso_ingreso: string;
   propietario: string;
+  caracteristica?: string;
 }
 
 const LEGACY_COMPRAS_KEY = 'agrogestion_compras_offline';
@@ -935,7 +937,8 @@ export async function guardarCompraOffline(payload: {
     animales: payload.animales.map(a => ({
       numero_chapeta: a.numero_chapeta,
       peso_ingreso: a.peso_ingreso,
-      propietario: a.propietario
+      propietario: a.propietario,
+      ...(a.caracteristica?.trim() ? { caracteristica: a.caracteristica.trim() } : {})
     })),
     selectedProveedor: payload.selectedProveedor,
     observaciones: payload.observaciones,
@@ -977,6 +980,7 @@ export async function guardarCompraOffline(payload: {
         peso_compra: payload.incluirPesoCompra ? Math.round(pesoNum * ratio) : undefined,
         fecha_ingreso: payload.fechaIngreso,
         proveedor_compra: payload.selectedProveedor,
+        caracteristica: a.caracteristica?.trim() || null,
         ultimo_peso: pesoNum,
         fecha_ultimo_pesaje: payload.fechaIngreso,
         id_potrerada: payload.selectedPotrerada || undefined,
@@ -1339,6 +1343,7 @@ export async function procesarSincronizacionOffline(fincaId: string): Promise<{
           fecha_ingreso: payload.fechaIngreso,
           proveedor_compra: payload.selectedProveedor,
           observaciones_compra: payload.observaciones,
+          caracteristica: a.caracteristica?.trim() || null,
           etapa: 'levante',
           especie: 'bovino',
           sexo: 'M',

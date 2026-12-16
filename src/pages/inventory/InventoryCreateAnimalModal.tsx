@@ -25,7 +25,8 @@ const createInitialAnimalState = () => ({
     peso_ingreso: '',
     fecha_ingreso: getLocalIsoDate(),
     id_potrerada: '',
-    tipo_macho: 'toro'
+    tipo_macho: 'toro',
+    caracteristica: ''
 });
 
 export default function InventoryCreateAnimalModal({
@@ -123,6 +124,7 @@ export default function InventoryCreateAnimalModal({
                     id_potrerada: nuevoAnimal.id_potrerada || null,
                     id_potrero_actual: activePotreroId,
                     tipo_macho: nuevoAnimal.sexo === 'M' ? nuevoAnimal.tipo_macho.toLowerCase() : null,
+                    caracteristica: nuevoAnimal.caracteristica.trim() || null,
                     estado: 'activo'
                 }])
                 .select()
@@ -259,6 +261,18 @@ export default function InventoryCreateAnimalModal({
                         <option value="">-- Sin Lote --</option>
                         {potreradasDisponibles.map(p => <option key={p.id} value={p.id}>{p.nombre}{p.etapa ? ` (${p.etapa.toUpperCase()})` : ''}</option>)}
                     </select>
+                </div>
+
+                <div style={{ marginBottom: '20px' }}>
+                    <label htmlFor="inv-new-caracteristica">Característica (Opcional)</label>
+                    <input
+                        id="inv-new-caracteristica"
+                        type="text"
+                        maxLength={40}
+                        value={nuevoAnimal.caracteristica}
+                        onChange={e => setNuevoAnimal({ ...nuevoAnimal, caracteristica: e.target.value })}
+                        placeholder="Ej: Negro, hosco, manchado, mocho..."
+                    />
                 </div>
 
                 <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '18px', marginBottom: '20px' }}>

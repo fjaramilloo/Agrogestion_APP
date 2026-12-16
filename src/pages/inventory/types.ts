@@ -14,6 +14,7 @@ export interface Animal {
     especie: string;
     sexo: string;
     tipo_macho?: string | null;
+    caracteristica?: string | null;
     etapa: string;
     peso_ingreso: number;
     peso_compra?: number | null;
