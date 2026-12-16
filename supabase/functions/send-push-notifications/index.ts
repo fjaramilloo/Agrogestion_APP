@@ -231,22 +231,40 @@ async function sendToSubscriptions(
   payload: Record<string, unknown>,
   vapid: VapidConfig,
   urgency: "normal" | "high" = "high"
-): Promise<{ sent: number; failed: number; removedGone: number; lastError?: string }> {
+): Promise<{
+  sent: number;
+  failed: number;
+  removedGone: number;
+  lastError?: string;
+  deliveries: Array<{ host: string; ok: boolean; status: number; gone: boolean }>;
+}> {
   let sent = 0;
   let failed = 0;
   let removedGone = 0;
   let lastError: string | undefined;
 
   const goneIds: string[] = [];
+  const deliveries: Array<{ host: string; ok: boolean; status: number; gone: boolean }> = [];
 
   await Promise.all(
     subs.map(async (sub) => {
+      let host = "unknown";
+      try {
+        host = new URL(sub.endpoint).host;
+      } catch {
+        host = "invalid-url";
+      }
+
       try {
         const res = await sendWebPushNotification(
           { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
           payload,
           vapid,
           { urgency }
+        );
+        deliveries.push({ host, ok: res.ok, status: res.status, gone: res.gone });
+        console.log(
+          `[send-push] sub=${sub.id || "?"} user=${sub.user_id || "?"} host=${host} status=${res.status} ok=${res.ok} gone=${res.gone}${res.error ? ` err=${res.error.slice(0, 120)}` : ""}`
         );
         if (res.ok) {
           sent++;
@@ -260,6 +278,10 @@ async function sendToSubscriptions(
       } catch (err) {
         failed++;
         lastError = err instanceof Error ? err.message : String(err);
+        deliveries.push({ host, ok: false, status: 0, gone: false });
+        console.error(
+          `[send-push] exception sub=${sub.id || "?"} user=${sub.user_id || "?"} host=${host} err=${lastError.slice(0, 120)}`
+        );
       }
     })
   );
@@ -269,7 +291,7 @@ async function sendToSubscriptions(
     await adminClient.from("push_subscriptions").delete().in("id", goneIds);
   }
 
-  return { sent, failed, removedGone, lastError };
+  return { sent, failed, removedGone, lastError, deliveries };
 }
 
 /** Obtiene mapa userId -> Set<'administrador' | 'vaquero' | 'observador'> para una lista de fincas */

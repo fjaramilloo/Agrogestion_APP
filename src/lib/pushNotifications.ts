@@ -186,9 +186,10 @@ export async function getDevicePushStatus(userId?: string | null): Promise<Devic
   }
 }
 
-/** Solicita permiso inmediatamente (dentro del clic) y registra el celular en Supabase. */
+/** Solicita permiso inmediatamente (dentro del clic) y registra o renueva el celular en Supabase. */
 export async function enablePushOnThisDevice(
-  prefs: Partial<Omit<PushPreferences, 'enabled'>> = {}
+  prefs: Partial<Omit<PushPreferences, 'enabled'>> = {},
+  options: { forceRenew?: boolean } = {}
 ): Promise<DevicePushStatus> {
   if (!isPushSupportedInEnvironment()) {
     throw new Error('Este navegador no soporta notificaciones push web.');
@@ -216,19 +217,24 @@ export async function enablePushOnThisDevice(
     throw new Error('El Service Worker aún no está listo. Recarga la app e intenta de nuevo.');
   }
 
+  if (options.forceRenew) {
+    await reg.update().catch(() => undefined);
+  }
+
   const vapidPublicKey = await fetchVapidPublicKey();
   const appServerKey = urlBase64ToUint8Array(vapidPublicKey);
 
   let sub = await reg.pushManager.getSubscription();
+  let supersededEndpoint: string | null = null;
   if (sub) {
-    // Verificar si la suscripción existente corresponde a nuestra clave VAPID actual
     const existingServerKey = sub.options?.applicationServerKey;
-    if (existingServerKey) {
-      const existingB64 = arrayBufferToBase64Url(existingServerKey);
-      if (existingB64 !== vapidPublicKey) {
-        await sub.unsubscribe().catch(() => undefined);
-        sub = null;
-      }
+    const keyMismatch = existingServerKey
+      ? arrayBufferToBase64Url(existingServerKey) !== vapidPublicKey
+      : false;
+    if (options.forceRenew || keyMismatch) {
+      supersededEndpoint = sub.endpoint;
+      await sub.unsubscribe().catch(() => undefined);
+      sub = null;
     }
   }
 
@@ -257,6 +263,10 @@ export async function enablePushOnThisDevice(
 
   if (error) {
     throw new Error(error.message || 'No se pudo guardar la suscripción en el servidor.');
+  }
+
+  if (supersededEndpoint && supersededEndpoint !== sub.endpoint) {
+    await supabase.from('push_subscriptions').delete().eq('endpoint', supersededEndpoint);
   }
 
   return {

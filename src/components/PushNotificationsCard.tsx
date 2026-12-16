@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, Download, Loader2, Send, Smartphone, AlertTriangle } from 'lucide-react';
+import { Bell, BellOff, Download, Loader2, RefreshCw, Send, Smartphone, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useFeedback } from '../contexts/UiFeedbackContext';
 import {
@@ -43,6 +43,7 @@ export default function PushNotificationsCard() {
   const [savingMaster, setSavingMaster] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [renewingPush, setRenewingPush] = useState(false);
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installingApp, setInstallingApp] = useState(false);
@@ -136,7 +137,7 @@ export default function PushNotificationsCard() {
   };
 
   const handleTestPush = async () => {
-    if (testingPush) return;
+    if (testingPush || renewingPush) return;
     setTestingPush(true);
     try {
       await sendTestPushNotification(status.endpoint);
@@ -146,6 +147,28 @@ export default function PushNotificationsCard() {
       toast(msg, 'error');
     } finally {
       setTestingPush(false);
+    }
+  };
+
+  const handleRenewChannel = async () => {
+    if (renewingPush || testingPush) return;
+    setRenewingPush(true);
+    try {
+      const nextStatus = await enablePushOnThisDevice(
+        {
+          daily_digest_enabled: status.preferences.daily_digest_enabled,
+          realtime_events_enabled: status.preferences.realtime_events_enabled,
+          notify_own_actions: status.preferences.notify_own_actions,
+        },
+        { forceRenew: true }
+      );
+      setStatus(nextStatus);
+      toast('Canal de notificaciones renovado. Ahora toca "Enviar notificación de prueba".', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo renovar el canal push.';
+      toast(msg, 'error');
+    } finally {
+      setRenewingPush(false);
     }
   };
 
@@ -347,19 +370,35 @@ export default function PushNotificationsCard() {
           {(isMasterEnabled || showInstallBtn) && (
             <div className="push-card-actions">
               {isMasterEnabled && (
-                <button
-                  type="button"
-                  className="push-card-btn-secondary"
-                  onClick={() => void handleTestPush()}
-                  disabled={testingPush}
-                >
-                  {testingPush ? (
-                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Send size={16} aria-hidden="true" />
-                  )}
-                  {testingPush ? 'Enviando prueba...' : 'Enviar notificación de prueba'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="push-card-btn-secondary"
+                    onClick={() => void handleTestPush()}
+                    disabled={testingPush || renewingPush}
+                  >
+                    {testingPush ? (
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Send size={16} aria-hidden="true" />
+                    )}
+                    {testingPush ? 'Enviando prueba...' : 'Enviar notificación de prueba'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="push-card-btn-secondary"
+                    onClick={() => void handleRenewChannel()}
+                    disabled={renewingPush || testingPush}
+                  >
+                    {renewingPush ? (
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <RefreshCw size={16} aria-hidden="true" />
+                    )}
+                    {renewingPush ? 'Renovando canal...' : 'Renovar canal'}
+                  </button>
+                </>
               )}
 
               {showInstallBtn && (
@@ -379,6 +418,15 @@ export default function PushNotificationsCard() {
           {installStatusMsg && (
             <p role="status" className="push-card-install-status">
               {installStatusMsg}
+            </p>
+          )}
+
+          {isMasterEnabled && !status.isIos && (
+            <p className="push-card-install-status">
+              En Android / Samsung: si la prueba no aparece, revisa en{' '}
+              <strong>Ajustes &rarr; Aplicaciones &rarr; Chrome &rarr; Notificaciones</strong>{' '}
+              (categoría <em>Sitios</em>) y deja la batería en <strong>Sin restricciones</strong>; luego toca{' '}
+              <strong>Renovar canal</strong>.
             </p>
           )}
         </>

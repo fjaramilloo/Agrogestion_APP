@@ -23,15 +23,23 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const safeTag = (typeof payload.tag === 'string' && payload.tag.trim()) || 'agrogestion-alert';
+
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: payload.tag,
-      renotify: true,
-      data: { url: payload.url },
-    })
+    self.registration
+      .showNotification(payload.title, {
+        body: payload.body,
+        icon: '/pwa-192x192.png',
+        badge: '/pwa-192x192.png',
+        tag: safeTag,
+        renotify: true,
+        data: { url: payload.url },
+      })
+      .catch(() =>
+        self.registration.showNotification(payload.title || 'AgroGestión', {
+          body: payload.body || 'Tienes una nueva alerta en tu finca.',
+        })
+      )
   );
 });
 
