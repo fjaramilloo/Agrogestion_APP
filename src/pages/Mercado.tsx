@@ -32,7 +32,8 @@ interface Potrero {
 }
 
 export default function Mercado() {
-    const { fincaId, role } = useAuth();
+    const { fincaId, role, isSuperAdmin } = useAuth();
+    const canCreateLote = role === 'administrador' || isSuperAdmin;
     const { confirmAction, toast } = useFeedback();
     const isMobile = useIsMobile();
     const [animales, setAnimales] = useState<AnimalMercado[]>([]);
@@ -189,7 +190,7 @@ export default function Mercado() {
         setAnimalesSeleccionados(new Set());
         setNombrePotrerada('');
         setPotreroSeleccionado('');
-        setModoDestino('nuevo');
+        setModoDestino(canCreateLote ? 'nuevo' : 'existente');
         setPotreradaExistenteId('');
         setMsjError('');
         setShowModal(true);
@@ -202,6 +203,10 @@ export default function Mercado() {
         }
 
         if (modoDestino === 'nuevo') {
+            if (!canCreateLote) {
+                setMsjError('Solo los administradores pueden crear lotes nuevos. Selecciona una potrerada existente.');
+                return;
+            }
             if (!nombrePotrerada.trim() || !potreroSeleccionado) {
                 setMsjError('Complete todos los campos para la nueva potrerada.');
                 return;
@@ -457,7 +462,9 @@ export default function Mercado() {
                 {showModal && (
                     <div className="card mercado-dialog-card">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '12px' }}>
-                            <h2 id="mercado-ceba-title" style={{ margin: 0, color: 'var(--primary-light)' }}>Crear Potrerada de Ceba</h2>
+                            <h2 id="mercado-ceba-title" style={{ margin: 0, color: 'var(--primary-light)' }}>
+                                {canCreateLote ? 'Crear Potrerada de Ceba' : 'Pasar Animales a Ceba'}
+                            </h2>
                             <button type="button" aria-label="Cerrar" onClick={() => setShowModal(false)} className="mercado-close-btn">
                                 <X size={20} aria-hidden="true" />
                             </button>
@@ -469,26 +476,28 @@ export default function Mercado() {
                             </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
-                            <button
-                                type="button"
-                                aria-pressed={modoDestino === 'nuevo'}
-                                onClick={() => setModoDestino('nuevo')}
-                                style={{ flex: '1 1 160px', padding: '10px', minHeight: '46px', background: modoDestino === 'nuevo' ? 'var(--success-soft-bg)' : 'transparent', border: modoDestino === 'nuevo' ? '1px solid var(--success)' : '1px solid var(--border-strong)', color: modoDestino === 'nuevo' ? 'var(--success)' : 'var(--text-muted)' }}
-                            >
-                                Crear Nueva Potrerada
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={modoDestino === 'existente'}
-                                onClick={() => setModoDestino('existente')}
-                                style={{ flex: '1 1 160px', padding: '10px', minHeight: '46px', background: modoDestino === 'existente' ? 'var(--success-soft-bg)' : 'transparent', border: modoDestino === 'existente' ? '1px solid var(--success)' : '1px solid var(--border-strong)', color: modoDestino === 'existente' ? 'var(--success)' : 'var(--text-muted)' }}
-                            >
-                                Añadir a Existente
-                            </button>
-                        </div>
+                        {canCreateLote && (
+                            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    aria-pressed={modoDestino === 'nuevo'}
+                                    onClick={() => setModoDestino('nuevo')}
+                                    style={{ flex: '1 1 160px', padding: '10px', minHeight: '46px', background: modoDestino === 'nuevo' ? 'var(--success-soft-bg)' : 'transparent', border: modoDestino === 'nuevo' ? '1px solid var(--success)' : '1px solid var(--border-strong)', color: modoDestino === 'nuevo' ? 'var(--success)' : 'var(--text-muted)' }}
+                                >
+                                    Crear Nueva Potrerada
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={modoDestino === 'existente'}
+                                    onClick={() => setModoDestino('existente')}
+                                    style={{ flex: '1 1 160px', padding: '10px', minHeight: '46px', background: modoDestino === 'existente' ? 'var(--success-soft-bg)' : 'transparent', border: modoDestino === 'existente' ? '1px solid var(--success)' : '1px solid var(--border-strong)', color: modoDestino === 'existente' ? 'var(--success)' : 'var(--text-muted)' }}
+                                >
+                                    Añadir a Existente
+                                </button>
+                            </div>
+                        )}
 
-                        {modoDestino === 'nuevo' ? (
+                        {canCreateLote && modoDestino === 'nuevo' ? (
                             <>
                                 <div style={{ marginBottom: '20px' }}>
                                     <label htmlFor="mercado-nueva-potrerada">Nombre de la nueva Potrerada</label>
@@ -521,7 +530,9 @@ export default function Mercado() {
                                 <label htmlFor="mercado-potrerada-existente">Seleccionar Potrerada de Ceba</label>
                                 {potreradasCeba.length === 0 ? (
                                     <div style={{ color: 'var(--warning)', fontSize: '0.9rem', padding: '12px', background: 'var(--warning-soft-bg)', border: '1px solid var(--warning-soft-border)', borderRadius: '6px' }}>
-                                        No hay potreradas de Ceba creadas actualmente. Crea una nueva potrerada.
+                                        {canCreateLote
+                                            ? 'No hay potreradas de Ceba creadas actualmente. Crea una nueva potrerada.'
+                                            : 'No hay potreradas de Ceba creadas actualmente. Solicita al administrador crear una potrerada de ceba.'}
                                     </div>
                                 ) : (
                                     <select
@@ -597,7 +608,7 @@ export default function Mercado() {
                                 disabled={creando || animalesSeleccionados.size === 0 || (modoDestino === 'nuevo' ? (!nombrePotrerada.trim() || !potreroSeleccionado) : !potreradaExistenteId)}
                                 style={{ flex: 1, minHeight: '48px', backgroundColor: 'var(--primary)', border: '1px solid var(--primary)', color: 'var(--on-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                             >
-                                {creando ? 'Creando...' : <><ArrowRight size={18} aria-hidden="true" /> Confirmar Pase a Ceba</>}
+                                {creando ? (modoDestino === 'nuevo' ? 'Creando...' : 'Guardando...') : <><ArrowRight size={18} aria-hidden="true" /> Confirmar Pase a Ceba</>}
                             </button>
                         </div>
                     </div>

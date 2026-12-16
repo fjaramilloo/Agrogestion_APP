@@ -4,7 +4,14 @@ import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getLocalIsoDate, MIN_GANADO_DATE, getGanadoDateError } from '../../utils/dateUtils';
 import { getActivePotreroIdForPotrerada } from '../../utils/potreroHelpers';
-import { resolverDatosIngresoCeba } from '../../utils/ganancia';
+import {
+    resolverDatosIngresoCeba,
+    STAGE_LEVELS,
+    normalizeEtapa,
+    esToroEntero,
+    puedeMoverAnimalALote,
+    resolverEtapaAlMoverALote,
+} from '../../utils/ganancia';
 import type { Potrerada, PotreradaDetailData } from './types';
 
 interface PotreradaMoveAnimalsModalProps {
@@ -33,7 +40,33 @@ export default function PotreradaMoveAnimalsModal({
     const [searchMoveAnimals, setSearchMoveAnimals] = useState('');
     const [moveDate, setMoveDate] = useState(getLocalIsoDate());
 
+    const currentLevel = STAGE_LEVELS[normalizeEtapa(detailData.potrerada.etapa)] || 0;
+    const selectedTargetPot = potreradas.find(p => p.id === targetPotreradaId);
+    const hasTorosEnOrigen = detailData.animales.some(
+        a => (!a.estado || a.estado === 'activo') && esToroEntero(a)
+    );
+    const isAnimalEligibleForTarget = (animal: PotreradaDetailData['animales'][number], targetPot = selectedTargetPot) =>
+        !targetPot || puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPot.etapa);
+
+    const handleTargetChange = (newTargetId: string) => {
+        setTargetPotreradaId(newTargetId);
+        const nextTarget = potreradas.find(p => p.id === newTargetId);
+        if (!nextTarget) return;
+        setSelectedAnimalsToMove(prev => {
+            const next = new Set<string>();
+            prev.forEach(id => {
+                const animal = detailData.animales.find(a => a.id === id);
+                if (animal && puedeMoverAnimalALote(animal, detailData.potrerada.etapa, nextTarget.etapa)) {
+                    next.add(id);
+                }
+            });
+            return next;
+        });
+    };
+
     const handleToggleAnimalMove = (animalId: string) => {
+        const animal = detailData.animales.find(a => a.id === animalId);
+        if (animal && !isAnimalEligibleForTarget(animal)) return;
         setSelectedAnimalsToMove(prev => {
             const next = new Set(prev);
             if (next.has(animalId)) next.delete(animalId);
@@ -45,13 +78,14 @@ export default function PotreradaMoveAnimalsModal({
     const handleSelectAllAnimals = () => {
         const term = searchMoveAnimals.toLowerCase().trim();
         const visibleAnimals = detailData.animales.filter(a =>
-            (!a.estado || a.estado === 'activo') && (
+            (!a.estado || a.estado === 'activo') &&
+            isAnimalEligibleForTarget(a) && (
                 !term ||
                 a.numero_chapeta.toLowerCase().includes(term) ||
                 (a.nombre_propietario || '').toLowerCase().includes(term)
             )
         );
-        const allVisibleSelected = visibleAnimals.every(a => selectedAnimalsToMove.has(a.id));
+        const allVisibleSelected = visibleAnimals.length > 0 && visibleAnimals.every(a => selectedAnimalsToMove.has(a.id));
         setSelectedAnimalsToMove(prev => {
             const next = new Set(prev);
             if (allVisibleSelected) {
@@ -77,16 +111,28 @@ export default function PotreradaMoveAnimalsModal({
                 return;
             }
         }
+        const ids = Array.from(selectedAnimalsToMove);
+        if (targetPotCheck) {
+            const ineligible = ids.filter(id => {
+                const animal = detailData.animales.find(a => a.id === id);
+                return animal && !puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPotCheck.etapa);
+            });
+            if (ineligible.length > 0) {
+                await showAlert('Solo los toros enteros pueden moverse desde Levante o Ceba hacia un lote de Cría.', { title: 'Movimiento no permitido', variant: 'warning' });
+                return;
+            }
+        }
         setMovingAnimals(true);
         try {
-            const ids = Array.from(selectedAnimalsToMove);
-            const targetPot = potreradas.find(p => p.id === targetPotreradaId);
+            const targetPot = targetPotCheck;
             const targetPotreroId = await getActivePotreroIdForPotrerada(supabase, targetPotreradaId);
 
             if (targetPot) {
-                const etapaDestino = targetPot.etapa === 'cría' ? 'cria' : targetPot.etapa;
                 const updates = ids.map(id => {
                     const animal = detailData.animales.find(a => a.id === id);
+                    const etapaDestino = animal
+                        ? resolverEtapaAlMoverALote(animal, targetPot.etapa)
+                        : normalizeEtapa(targetPot.etapa);
                     const cebaPatch = resolverDatosIngresoCeba({
                         etapaActual: animal?.etapa || detailData.potrerada.etapa,
                         etapaDestino,
@@ -131,9 +177,6 @@ export default function PotreradaMoveAnimalsModal({
         }
     };
 
-    const stageLevels: Record<string, number> = { cría: 1, cria: 1, levante: 2, ceba: 3 };
-    const currentLevel = stageLevels[detailData.potrerada.etapa.toLowerCase()] || 0;
-
     return (
         <div className="modal-overlay" onClick={() => { if (!movingAnimals) onClose(); }}>
             <div className="card modal-content" style={{ maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
@@ -160,7 +203,7 @@ export default function PotreradaMoveAnimalsModal({
                     <select
                         id="potreradas-move-target"
                         value={targetPotreradaId}
-                        onChange={e => setTargetPotreradaId(e.target.value)}
+                        onChange={e => handleTargetChange(e.target.value)}
                         style={{
                             width: '100%',
                             padding: '10px 14px',
@@ -177,14 +220,21 @@ export default function PotreradaMoveAnimalsModal({
                         {potreradas
                             .filter(p => {
                                 if (p.id === detailData.potrerada.id) return false;
-                                const targetLevel = stageLevels[p.etapa.toLowerCase()] || 0;
-                                return targetLevel >= currentLevel;
+                                const destNorm = normalizeEtapa(p.etapa);
+                                const targetLevel = STAGE_LEVELS[destNorm] || 0;
+                                const isCriaConToros = destNorm === 'cria' && hasTorosEnOrigen;
+                                return targetLevel >= currentLevel || isCriaConToros;
                             })
-                            .map(p => (
-                                <option key={p.id} value={p.id}>
-                                    {p.nombre} ({p.etapa}) — {p.animalCount} animales
-                                </option>
-                            ))}
+                            .map(p => {
+                                const destNorm = normalizeEtapa(p.etapa);
+                                const targetLevel = STAGE_LEVELS[destNorm] || 0;
+                                const soloTorosNote = targetLevel < currentLevel && destNorm === 'cria' ? ' — Solo toros' : '';
+                                return (
+                                    <option key={p.id} value={p.id}>
+                                        {p.nombre} ({p.etapa}) — {p.animalCount} animales{soloTorosNote}
+                                    </option>
+                                );
+                            })}
                     </select>
                 </div>
 
@@ -295,10 +345,12 @@ export default function PotreradaMoveAnimalsModal({
                         );
                         return filtered.map(animal => {
                             const checked = selectedAnimalsToMove.has(animal.id);
+                            const eligible = isAnimalEligibleForTarget(animal);
                             return (
                                 <button
                                     type="button"
                                     key={animal.id}
+                                    disabled={!eligible}
                                     onClick={() => handleToggleAnimalMove(animal.id)}
                                     className="potreradas-move-row"
                                     style={{
@@ -318,6 +370,8 @@ export default function PotreradaMoveAnimalsModal({
                                         background: checked ? 'var(--secondary-soft-bg)' : 'var(--surface-subtle)',
                                         border: `1px solid ${checked ? 'var(--secondary-soft-border)' : 'var(--border-subtle)'}`,
                                         boxShadow: 'none',
+                                        opacity: eligible ? 1 : 0.45,
+                                        cursor: eligible ? 'pointer' : 'not-allowed',
                                     }}
                                 >
                                     <div style={{
@@ -330,7 +384,9 @@ export default function PotreradaMoveAnimalsModal({
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>#{animal.numero_chapeta}</div>
-                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{animal.nombre_propietario}</div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            {animal.nombre_propietario}{!eligible ? ' · Solo toros pueden ir a Cría' : ''}
+                                        </div>
                                     </div>
                                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
                                         <div style={{ fontSize: '0.82rem', color: 'var(--primary-light)', fontWeight: '600' }}>

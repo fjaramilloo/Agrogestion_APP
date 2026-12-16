@@ -41,6 +41,8 @@ export interface AnimalPotrero {
     pesajesFiltrados?: { [fecha: string]: number };
     hasCalculatedGmp?: boolean;
     etapa?: string;
+    sexo?: string | null;
+    tipo_macho?: string | null;
     fechaUltimoPesaje?: string | null;
 }
 

@@ -1304,16 +1304,34 @@ export async function procesarSincronizacionOffline(fincaId: string): Promise<{
 
       const potreradaIdPorPropietario = new Map<string, string>();
       if (potreradasPayload.length > 0 && !payload.selectedPotrerada) {
-        const { data: potreradasCreadas, error: potError } = await supabase
+        const nombresBuscados = potreradasPayload.map(p => p.nombre);
+        const { data: existentesPots, error: fetchPotErr } = await supabase
           .from('potreradas')
-          .upsert(potreradasPayload, { onConflict: 'id_finca,nombre' })
-          .select('id, nombre');
-        if (potError) throw potError;
+          .select('id, nombre')
+          .eq('id_finca', compraFincaId)
+          .in('nombre', nombresBuscados);
+        if (fetchPotErr) throw fetchPotErr;
 
-        (potreradasCreadas || []).forEach((p: any) => {
+        ((existentesPots || []) as { id: string; nombre: string }[]).forEach((p) => {
           const propMatch = uniquePropietarios.find(prop => p.nombre === `Levante ${prop}`);
           if (propMatch) potreradaIdPorPropietario.set(propMatch, p.id);
         });
+
+        const faltantesPayload = potreradasPayload.filter(
+          p => !((existentesPots || []) as { id: string; nombre: string }[]).some((e) => e.nombre === p.nombre)
+        );
+        if (faltantesPayload.length > 0) {
+          const { data: potreradasCreadas, error: potError } = await supabase
+            .from('potreradas')
+            .insert(faltantesPayload)
+            .select('id, nombre');
+          if (potError) throw potError;
+
+          ((potreradasCreadas || []) as { id: string; nombre: string }[]).forEach((p) => {
+            const propMatch = uniquePropietarios.find(prop => p.nombre === `Levante ${prop}`);
+            if (propMatch) potreradaIdPorPropietario.set(propMatch, p.id);
+          });
+        }
       }
 
       const pesoTotalRaw = payload.incluirPesoCompra ? parseDecimalInput(payload.pesoCompraTotal) : 0;

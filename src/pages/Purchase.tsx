@@ -80,7 +80,8 @@ function suggestNextTag(tag: string): string {
 }
 
 export default function Purchase() {
-    const { fincaId, role, userFincas, licenciaInfo, refreshLicencia } = useAuth();
+    const { fincaId, role, isSuperAdmin, userFincas, licenciaInfo, refreshLicencia } = useAuth();
+    const canCreateLote = role === 'administrador' || isSuperAdmin;
     const { modoCampo, toggleModoCampo, isOnline, syncing, sincronizarTodo } = useConnection();
     const { confirmAction, promptInput, toast } = useFeedback();
     const isMobile = useIsMobile();
@@ -427,6 +428,10 @@ export default function Purchase() {
                 setConfigExpanded(true);
                 throw new Error('Debe seleccionar un Vendedor/Proveedor para la compra.');
             }
+            if (!canCreateLote && !selectedPotrerada) {
+                setConfigExpanded(true);
+                throw new Error('Debes seleccionar un lote existente para la compra (solo el administrador puede crear lotes nuevos).');
+            }
 
             const chapetas = animales.map(a => a.numero_chapeta.trim().toUpperCase());
             if (chapetas.some(c => !c)) throw new Error('Todas las chapetas son obligatorias.');
@@ -521,6 +526,9 @@ export default function Purchase() {
             const potreradaIdPorPropietario = new Map();
 
             if (!selectedPotrerada) {
+                if (!canCreateLote) {
+                    throw new Error('Debes seleccionar un lote existente para la compra (solo el administrador puede crear lotes nuevos).');
+                }
                 const potreradasPayload = uniquePropietarios.map(prop => ({
                     id_finca: fincaId,
                     nombre: `Levante ${prop}`,
@@ -1134,11 +1142,20 @@ export default function Purchase() {
                                     onChange={e => setSelectedPotrerada(e.target.value)}
                                     disabled={loading}
                                 >
-                                    <option value="">Auto: "Levante [Propietario]"</option>
+                                    {canCreateLote ? (
+                                        <option value="">Auto: "Levante [Propietario]"</option>
+                                    ) : (
+                                        <option value="">-- Seleccionar lote existente --</option>
+                                    )}
                                     {potreradas.map(p => (
                                         <option key={p.id} value={p.id}>{p.nombre}</option>
                                     ))}
                                 </select>
+                                {!canCreateLote && potreradas.length === 0 && (
+                                    <p style={{ margin: '6px 0 0', fontSize: '0.8rem', color: 'var(--warning)' }}>
+                                        No hay lotes creados en esta finca. Solicita al administrador crear un lote primero.
+                                    </p>
+                                )}
                             </div>
                         </div>
 

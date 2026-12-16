@@ -3,7 +3,12 @@ import { Users, Search, Plus, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getActivePotreroIdForPotrerada } from '../../utils/potreroHelpers';
-import { resolverDatosIngresoCeba } from '../../utils/ganancia';
+import {
+    resolverDatosIngresoCeba,
+    normalizeEtapa,
+    puedeMoverAnimalALote,
+    resolverEtapaAlMoverALote,
+} from '../../utils/ganancia';
 import type { AnimalPotrero, Potrerada } from './types';
 
 interface PotreradaManageAnimalsModalProps {
@@ -50,14 +55,24 @@ export default function PotreradaManageAnimalsModal({
             onShowUpsell();
             return;
         }
+        const animalObj = animalesFinca.find(a => a.id === animalId);
+        const etapaLote = normalizeEtapa(managingPotrerada.etapa);
+        if (animalObj && !puedeMoverAnimalALote(animalObj, animalObj.etapa, etapaLote)) {
+            await showAlert(
+                'Solo los toros enteros pueden agregarse desde Levante o Ceba a un lote de Cría.',
+                { title: 'Movimiento no permitido', variant: 'warning' }
+            );
+            return;
+        }
         setUpdatingAnimal(animalId);
         try {
-            const animalObj = animalesFinca.find(a => a.id === animalId);
             const targetPotreroId = await getActivePotreroIdForPotrerada(supabase, managingPotrerada.id);
-            const etapaLote = managingPotrerada.etapa === 'cría' ? 'cria' : managingPotrerada.etapa;
+            const etapaFinal = animalObj
+                ? resolverEtapaAlMoverALote(animalObj, etapaLote)
+                : etapaLote;
             const cebaPatch = resolverDatosIngresoCeba({
                 etapaActual: animalObj?.etapa,
-                etapaDestino: etapaLote,
+                etapaDestino: etapaFinal,
                 fechaIngreso: animalObj?.fecha_ingreso,
                 pesoIngreso: animalObj?.peso_ingreso ?? animalObj?.peso_compra,
                 fechaIngresoCebaActual: animalObj?.fecha_ingreso_ceba,
@@ -68,8 +83,8 @@ export default function PotreradaManageAnimalsModal({
             const updatePayload: any = {
                 id_potrerada: managingPotrerada.id,
                 id_potrero_actual: targetPotreroId,
-                etapa: etapaLote,
-                ok_ceba: false,
+                etapa: etapaFinal,
+                ...(etapaFinal !== normalizeEtapa(animalObj?.etapa) ? { ok_ceba: false } : {}),
                 ...cebaPatch,
             };
             const { error } = await supabase

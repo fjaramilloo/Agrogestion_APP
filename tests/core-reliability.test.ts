@@ -15,6 +15,9 @@ import {
   calcularPesoEstimadoHoy,
   resolverDatosIngresoCeba,
   calcularResumenGmpVenta,
+  esToroEntero,
+  puedeMoverAnimalALote,
+  resolverEtapaAlMoverALote,
 } from '../src/utils/ganancia';
 import { calculateWeighingHistoryChain } from '../src/utils/gananciaRecalculator';
 
@@ -208,4 +211,34 @@ test('calcularResumenGmpVenta excluye tramos cortos extremos por fecha de ceba d
 
   assert.ok(Math.abs(resumen.gmpCebaFinal - 11.4375) < 0.01);
   assert.ok(Math.abs(resumen.gmpTotalFinal - 11.0179) < 0.01);
+});
+
+test('Toros enteros pueden pasar a lotes de Cría conservando su etapa y datos de ceba', () => {
+  const toroCeba = { sexo: 'M', tipo_macho: 'toro', etapa: 'ceba' };
+  const novilloCeba = { sexo: 'M', tipo_macho: 'novillo', etapa: 'ceba' };
+  const hembraLevante = { sexo: 'H', tipo_macho: null, etapa: 'levante' };
+
+  assert.equal(esToroEntero(toroCeba), true);
+  assert.equal(esToroEntero(novilloCeba), false);
+  assert.equal(esToroEntero(hembraLevante), false);
+
+  // Toro en ceba puede moverse a Cría, pero no a Levante; novillo/hembra no pueden bajar a Cría
+  assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'cria'), true);
+  assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'cría'), true);
+  assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'levante'), false);
+  assert.equal(puedeMoverAnimalALote(novilloCeba, 'ceba', 'cria'), false);
+  assert.equal(puedeMoverAnimalALote(hembraLevante, 'levante', 'cria'), false);
+
+  // Al mover un toro a Cría conserva su etapa previa (ceba/levante) y no borra fecha/peso de ceba
+  const etapaDestino = resolverEtapaAlMoverALote(toroCeba, 'cria');
+  assert.equal(etapaDestino, 'ceba');
+  const patch = resolverDatosIngresoCeba({
+    etapaActual: 'ceba',
+    etapaDestino,
+    fechaIngreso: '2025-03-12',
+    pesoIngreso: 227,
+    fechaIngresoCebaActual: '2026-06-10',
+    pesoIngresoCebaActual: 428,
+  });
+  assert.deepEqual(patch, {});
 });

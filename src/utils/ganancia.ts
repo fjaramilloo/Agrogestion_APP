@@ -781,6 +781,54 @@ export function resolverDatosIngresoCeba(input: CebaTransitionInput): CebaTransi
     return patch;
 }
 
+export const STAGE_LEVELS: Record<string, number> = {
+    cría: 1,
+    cria: 1,
+    levante: 2,
+    ceba: 3,
+};
+
+export function normalizeEtapa(etapa?: string | null): string {
+    const norm = (etapa || '').trim().toLowerCase();
+    return norm === 'cría' ? 'cria' : norm;
+}
+
+export function esToroEntero(animal: { sexo?: string | null; tipo_macho?: string | null }): boolean {
+    return (animal.sexo || '').trim().toUpperCase() === 'M'
+        && (animal.tipo_macho || '').trim().toLowerCase() === 'toro';
+}
+
+export function puedeMoverAnimalALote(
+    animal: { sexo?: string | null; tipo_macho?: string | null; etapa?: string | null },
+    etapaOrigen?: string | null,
+    etapaDestino?: string | null
+): boolean {
+    const dest = normalizeEtapa(etapaDestino);
+    const orig = normalizeEtapa(etapaOrigen || animal.etapa);
+    const destLevel = STAGE_LEVELS[dest] || 0;
+    const origLevel = STAGE_LEVELS[orig] || 0;
+
+    if (destLevel === 0 || origLevel === 0) return true;
+    if (destLevel >= origLevel) return true;
+
+    // Excepción zootécnica: los toros enteros (reproductores) pueden pasar a lotes de Cría
+    return dest === 'cria' && esToroEntero(animal);
+}
+
+export function resolverEtapaAlMoverALote(
+    animal: { sexo?: string | null; tipo_macho?: string | null; etapa?: string | null },
+    etapaLoteDestino?: string | null
+): string {
+    const dest = normalizeEtapa(etapaLoteDestino);
+    const actual = normalizeEtapa(animal.etapa);
+
+    if (dest === 'cria' && esToroEntero(animal) && (actual === 'levante' || actual === 'ceba')) {
+        // Mantener la etapa previa del toro para no perder su historial/fecha de ceba
+        return actual;
+    }
+    return dest;
+}
+
 export const MIN_DIAS_TRAMO_REPORTE_ETAPA = 15;
 export const MAX_GMP_ABS_TRAMO_CORTO = 45;
 

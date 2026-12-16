@@ -22,7 +22,9 @@ import {
     calcularPesoEstimadoHoy,
     getConfianzaPeso,
     normalizarPesajesDesc,
-    resolverDatosIngresoCeba
+    resolverDatosIngresoCeba,
+    resolverEtapaAlMoverALote,
+    normalizeEtapa
 } from '../utils/ganancia';
 import PotreradaManageAnimalsModal from './potreradas/PotreradaManageAnimalsModal';
 import PotreradaDetailModal from './potreradas/PotreradaDetailModal';
@@ -32,7 +34,8 @@ import type { AnimalPotrero, ChartData, Potrerada, PotreradaDetailData } from '.
 import './Potreradas.css';
 
 export default function Potreradas() {
-    const { fincaId, role, modoGanancia, licenciaInfo } = useAuth();
+    const { fincaId, role, isSuperAdmin, modoGanancia, licenciaInfo } = useAuth();
+    const canCreateLote = role === 'administrador' || isSuperAdmin;
     const { confirmAction, showAlert, toast } = useFeedback();
     const { isBloqueado } = getLicenseBlockState(licenciaInfo);
     const [showUpsellModal, setShowUpsellModal] = useState(false);
@@ -86,6 +89,7 @@ export default function Potreradas() {
                         const q = supabase.from('animales').select(`
                             id, numero_chapeta, nombre_propietario, id_potrerada,
                             peso_ingreso, peso_compra, fecha_ingreso, etapa, estado,
+                            sexo, tipo_macho,
                             fecha_ingreso_ceba, peso_ingreso_ceba,
                             potreradas:potreradas!animales_id_potrerada_fkey ( nombre ),
                             registros_pesaje ( peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted )
@@ -188,6 +192,8 @@ export default function Potreradas() {
                     pesoActual: firstReg ? firstReg.peso : (a.peso_compra ?? a.peso_ingreso),
                     estado: a.estado,
                     etapa: a.etapa,
+                    sexo: a.sexo,
+                    tipo_macho: a.tipo_macho,
                     peso_ingreso: a.peso_ingreso,
                     peso_compra: a.peso_compra,
                     fecha_ingreso: a.fecha_ingreso,
@@ -304,7 +310,7 @@ export default function Potreradas() {
             const animResPromise = fetchAllSupabasePages((from, to, signal) => {
                 const queryAnimales = supabase.from('animales').select(`
                     id, numero_chapeta, nombre_propietario, peso_ingreso, peso_compra,
-                    fecha_ingreso, etapa, estado, fecha_ingreso_ceba, peso_ingreso_ceba,
+                    fecha_ingreso, etapa, estado, sexo, tipo_macho, fecha_ingreso_ceba, peso_ingreso_ceba,
                     id_potrero_actual, potreros (nombre, area_hectareas),
                     registros_pesaje (peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted)
                 `)
@@ -454,6 +460,8 @@ export default function Potreradas() {
                 fechaIngresoEtapa,
                 pesoIngresoEtapa,
                 etapa: a.etapa,
+                sexo: a.sexo,
+                tipo_macho: a.tipo_macho,
                 fecha_ingreso: a.fecha_ingreso,
                 peso_ingreso: a.peso_ingreso,
                 peso_compra: a.peso_compra,
@@ -583,6 +591,10 @@ export default function Potreradas() {
 
     const handleAddPotrerada = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canCreateLote) {
+            await showAlert('Solo los administradores pueden crear lotes nuevos.', { title: 'Permiso requerido', variant: 'error' });
+            return;
+        }
         if (isBloqueado) {
             setShowUpsellModal(true);
             return;
@@ -639,10 +651,11 @@ export default function Potreradas() {
             if (error) throw error;
 
             if (newEtapa !== editingPotrerada.etapa) {
-                const etapaDestino = newEtapa === 'cría' ? 'cria' : newEtapa;
+                const etapaLote = normalizeEtapa(newEtapa);
                 const animalsInPotrerada = animalesFinca.filter(a => a.id_potrerada === editingPotrerada.id && a.estado === 'activo');
                 if (animalsInPotrerada.length > 0) {
                     const updatePromises = animalsInPotrerada.map(a => {
+                        const etapaDestino = resolverEtapaAlMoverALote(a, etapaLote);
                         const cebaPatch = resolverDatosIngresoCeba({
                             etapaActual: a.etapa || editingPotrerada.etapa,
                             etapaDestino,
@@ -653,7 +666,11 @@ export default function Potreradas() {
                             fechaUltimoPesaje: a.fechaUltimoPesaje,
                             pesoActual: a.pesoActual,
                         });
-                        const animalData: any = { etapa: etapaDestino, ok_ceba: false, ...cebaPatch };
+                        const animalData: any = {
+                            etapa: etapaDestino,
+                            ...(etapaDestino !== normalizeEtapa(a.etapa) ? { ok_ceba: false } : {}),
+                            ...cebaPatch,
+                        };
                         return supabase.from('animales').update(animalData).eq('id', a.id);
                     });
 
@@ -735,7 +752,7 @@ export default function Potreradas() {
                     <h1 className="title">Gestión de Lotes</h1>
                     <p className="potreradas-subtitle">Métricas y administración de grupos de animales.</p>
                 </div>
-                {role !== 'observador' && (
+                {canCreateLote && (
                     <button
                         type="button"
                         className="potreradas-add-btn"
@@ -1066,7 +1083,7 @@ export default function Potreradas() {
                 />
             )}
 
-            {showAddModal && (
+            {canCreateLote && showAddModal && (
                 <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
                     <div className="card potreradas-modal-dialog" onClick={e => e.stopPropagation()}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
