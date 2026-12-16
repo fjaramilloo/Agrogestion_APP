@@ -1,6 +1,33 @@
-import { defineConfig } from 'vite'
+import fs from 'node:fs'
+import path from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/** Garantiza que sw-push.js se importe de forma síncrona al inicio de dist/sw.js (fuera del define() asíncrono de Workbox). */
+function syncSwPushImportPlugin(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'sync-sw-push-import',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir || 'dist')
+    },
+    closeBundle: {
+      sequential: true,
+      order: 'post',
+      async handler() {
+        const swPath = path.join(outDir, 'sw.js')
+        if (!fs.existsSync(swPath)) return
+        const content = fs.readFileSync(swPath, 'utf8')
+        const syncHeader = 'importScripts("sw-push.js");'
+        if (!content.startsWith(syncHeader)) {
+          fs.writeFileSync(swPath, `${syncHeader}\n${content}`, 'utf8')
+        }
+      },
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -39,7 +66,6 @@ export default defineConfig({
         ]
       },
       workbox: {
-        importScripts: ['sw-push.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         cleanupOutdatedCaches: true,
@@ -68,7 +94,8 @@ export default defineConfig({
           }
         ]
       }
-    })
+    }),
+    syncSwPushImportPlugin()
   ],
   // Solo usamos rutas relativas para la app móvil para evitar la pantalla negra.
   // Esto no afecta a la web en producción (Vercel).

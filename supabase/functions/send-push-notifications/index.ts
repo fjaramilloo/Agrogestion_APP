@@ -967,7 +967,7 @@ async function handleDailyDigest(adminClient: any, vapid: VapidConfig): Promise<
           tag: `daily-${fId}-${hoyBogota}`,
         },
         vapid,
-        "normal"
+        "high"
       );
       if (sendRes.sent === 0) {
         await adminClient
