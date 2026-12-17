@@ -94,7 +94,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           const q = supabase
             .from('animales')
             .select(`
-              id, numero_chapeta, nombre_propietario, sin_seguimiento_peso, peso_ingreso, peso_compra, fecha_ingreso,
+              id, numero_chapeta, nombre_propietario, sexo, sin_seguimiento_peso, peso_ingreso, peso_compra, fecha_ingreso,
               fecha_ingreso_ceba, peso_ingreso_ceba, etapa, id_potrero_actual,
               potreros ( nombre, id_rotacion, rotaciones ( nombre ) ),
               registros_pesaje ( peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted )
@@ -156,7 +156,8 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           animalLocationMap.set(a.id, { rotacionName, potreroName, idRotacion });
 
           const etapaNorm = (a.etapa || '').trim().toLowerCase();
-          const esCria = etapaNorm === 'cria' || etapaNorm === 'cría';
+          const esHembraLevante = etapaNorm === 'levante' && (a.sexo || '').trim().toUpperCase() === 'H';
+          const esCria = etapaNorm === 'cria' || etapaNorm === 'cría' || esHembraLevante;
           const marca = a.nombre_propietario ? a.nombre_propietario.trim() : 'ND';
           if (!esCria) {
             marcasSet.add(marca);
