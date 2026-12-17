@@ -683,11 +683,11 @@ export default function Dashboard() {
                             >
                                 <div className="stat-label" style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '1px' }}>Inventario Actual</div>
                                 <div className="stat-value" style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-light)' }}>
-                                    {stats.totalAnimales} <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>Cabezas</span>
+                                    {stats.totalAnimales + criaStats.criasAlPie} <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>Cabezas</span>
                                 </div>
                                 {criaStats.criasAlPie > 0 && (
                                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                        + {criaStats.criasAlPie} crías al pie
+                                        {stats.totalAnimales} numerados + {criaStats.criasAlPie} crías al pie
                                     </div>
                                 )}
                             </button>
