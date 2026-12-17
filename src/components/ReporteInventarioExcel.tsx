@@ -29,6 +29,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [reportData, setReportData] = useState<any[]>([]);
   const [marcas, setMarcas] = useState<string[]>([]);
+  const [hasCria, setHasCria] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [fincaNombre, setFincaNombre] = useState('');
   const [umbralAltoGmp, setUmbralAltoGmp] = useState(20);
@@ -41,11 +42,24 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
         setLoading(true);
         setErrorMsg('');
 
-        // Nombre de la finca y umbrales KPI del admin
-        const [{ data: fincaData }, { data: kpiData }, { data: allPotrerosData }] = await Promise.all([
+        // Nombre de la finca, umbrales KPI, potreros, movimientos abiertos y crías al pie
+        const [
+          { data: fincaData },
+          { data: kpiData },
+          { data: allPotrerosData },
+          { data: movsAbiertosData },
+          { data: criasAlPieData }
+        ] = await Promise.all([
           supabase.from('fincas').select('nombre').eq('id', fincaId).single(),
           supabase.from('configuracion_kpi').select('umbral_alto_gmp, umbral_medio_gmp').eq('id_finca', fincaId).single(),
-          supabase.from('potreros').select('nombre, id_rotacion').eq('id_finca', fincaId)
+          supabase.from('potreros').select('id, nombre, id_rotacion, rotaciones ( nombre )').eq('id_finca', fincaId),
+          supabase.from('movimientos_potreros').select('id_potrerada, id_potrero').eq('id_finca', fincaId).is('fecha_salida', null),
+          supabase
+            .from('registros_cria')
+            .select('id, id_potrerada, id_madre')
+            .eq('id_finca', fincaId)
+            .eq('estado', 'al_pie')
+            .or('is_deleted.is.null,is_deleted.eq.false')
         ]);
         if (fincaData) setFincaNombre(fincaData.nombre);
         if (kpiData) {
@@ -54,10 +68,24 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
         }
 
         const rotationPotreros: Record<string, string[]> = {};
+        const potreroInfoMap = new Map<string, { nombre: string; id_rotacion: string | null; rotacionNombre: string }>();
         allPotrerosData?.forEach((p: any) => {
+          const rotNombre = p.rotaciones?.nombre || 'Sin Rotación';
+          potreroInfoMap.set(p.id, {
+            nombre: p.nombre,
+            id_rotacion: p.id_rotacion || null,
+            rotacionNombre: rotNombre
+          });
           if (p.id_rotacion) {
             if (!rotationPotreros[p.id_rotacion]) rotationPotreros[p.id_rotacion] = [];
             rotationPotreros[p.id_rotacion].push(p.nombre);
+          }
+        });
+
+        const potreradaToPotreroId = new Map<string, string>();
+        movsAbiertosData?.forEach((m: any) => {
+          if (m.id_potrerada && m.id_potrero && !potreradaToPotreroId.has(m.id_potrerada)) {
+            potreradaToPotreroId.set(m.id_potrerada, m.id_potrero);
           }
         });
 
@@ -84,28 +112,55 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           throw anErr;
         }
 
-        if (!animalesData || animalesData.length === 0) {
+        if ((!animalesData || animalesData.length === 0) && (!criasAlPieData || criasAlPieData.length === 0)) {
           setErrorMsg('No se encontraron animales activos en la finca.');
           setLoading(false);
           return;
         }
 
-        const fallbackPorEtapa = calcularFallbackGmpPorEtapa(animalesData);
+        const fallbackPorEtapa = calcularFallbackGmpPorEtapa(animalesData || []);
 
-        // Lógica de agrupamiento: Rotación -> Potrero -> Animal(es)
+        // Lógica de agrupamiento: Rotación -> Potrero -> Animal(es) + Cría + Crías al Pie
         const group: Record<string, Record<string, any>> = {};
         const marcasSet = new Set<string>();
+        let totalAnimalesCria = 0;
+        const animalLocationMap = new Map<string, { rotacionName: string; potreroName: string; idRotacion: string | null }>();
 
-        animalesData.forEach((a: any) => {
+        const ensureBucket = (rotacionName: string, potreroName: string, idRotacion: string | null) => {
+          if (!group[rotacionName]) group[rotacionName] = {};
+          if (!group[rotacionName][potreroName]) {
+            group[rotacionName][potreroName] = {
+              rotacion: rotacionName,
+              id_rotacion: idRotacion,
+              potrero: potreroName,
+              animales: [],
+              marcasCounts: {} as Record<string, number>,
+              criaCount: 0,
+              criasAlPieCount: 0,
+              gmpSum: 0,
+              gmpCount: 0
+            };
+          }
+          return group[rotacionName][potreroName];
+        };
+
+        (animalesData || []).forEach((a: any) => {
           const registros = normalizarPesajesDesc(a.registros_pesaje);
           const ultimoP = registros[0];
           const potreroObj = a.potreros;
           const potreroName = potreroObj?.nombre || 'Sin Potrero';
           const rotacionObj = potreroObj?.rotaciones;
           const rotacionName = rotacionObj?.nombre || 'Sin Rotación';
+          const idRotacion = potreroObj?.id_rotacion || null;
 
+          animalLocationMap.set(a.id, { rotacionName, potreroName, idRotacion });
+
+          const etapaNorm = (a.etapa || '').trim().toLowerCase();
+          const esCria = etapaNorm === 'cria' || etapaNorm === 'cría';
           const marca = a.nombre_propietario ? a.nombre_propietario.trim() : 'ND';
-          marcasSet.add(marca);
+          if (!esCria) {
+            marcasSet.add(marca);
+          }
 
           const pesoBaseFinca = a.peso_ingreso ?? a.peso_compra;
           const estRes = a.sin_seguimiento_peso
@@ -133,30 +188,24 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
               }
           }
 
-          if (!group[rotacionName]) group[rotacionName] = {};
-          if (!group[rotacionName][potreroName]) {
-              group[rotacionName][potreroName] = { 
-                  rotacion: rotacionName, 
-                  id_rotacion: potreroObj?.id_rotacion || null,
-                  potrero: potreroName, 
-                  animales: [],
-                  marcasCounts: {} as Record<string, number>,
-                  gmpSum: 0,
-                  gmpCount: 0
-              };
-          }
+          const bucket = ensureBucket(rotacionName, potreroName, idRotacion);
 
-          if (!group[rotacionName][potreroName].marcasCounts[marca]) {
-              group[rotacionName][potreroName].marcasCounts[marca] = 0;
+          if (esCria) {
+              bucket.criaCount += 1;
+              totalAnimalesCria += 1;
+          } else {
+              if (!bucket.marcasCounts[marca]) {
+                  bucket.marcasCounts[marca] = 0;
+              }
+              bucket.marcasCounts[marca] += 1;
           }
-          group[rotacionName][potreroName].marcasCounts[marca] += 1;
 
           if (gmpTotalAnimal !== null) {
-              group[rotacionName][potreroName].gmpSum += gmpTotalAnimal;
-              group[rotacionName][potreroName].gmpCount += 1;
+              bucket.gmpSum += gmpTotalAnimal;
+              bucket.gmpCount += 1;
           }
 
-          group[rotacionName][potreroName].animales.push({
+          bucket.animales.push({
               ...a,
               ultimo_peso: estRes.pesoActual,
               peso_estimado_hoy: estRes.pesoEstimado,
@@ -164,13 +213,38 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           });
         });
 
+        // Agrupar crías al pie en el potrero/rotación de su lote o madre
+        (criasAlPieData || []).forEach((c: any) => {
+          let rotacionName = 'Sin Rotación';
+          let potreroName = 'Sin Potrero';
+          let idRotacion: string | null = null;
+
+          const potIdFromLote = c.id_potrerada ? potreradaToPotreroId.get(c.id_potrerada) : undefined;
+          const potInfo = potIdFromLote ? potreroInfoMap.get(potIdFromLote) : undefined;
+          if (potInfo) {
+            potreroName = potInfo.nombre;
+            rotacionName = potInfo.rotacionNombre;
+            idRotacion = potInfo.id_rotacion;
+          } else if (c.id_madre && animalLocationMap.has(c.id_madre)) {
+            const loc = animalLocationMap.get(c.id_madre)!;
+            potreroName = loc.potreroName;
+            rotacionName = loc.rotacionName;
+            idRotacion = loc.idRotacion;
+          }
+
+          const bucket = ensureBucket(rotacionName, potreroName, idRotacion);
+          bucket.criasAlPieCount += 1;
+        });
+
 
 
         // Transformar en filas de reporte
         const rowsOutput: any[] = [];
         const allMarcas = Array.from(marcasSet).sort();
+        const showCriaCol = (totalAnimalesCria + (criasAlPieData?.length || 0)) > 0;
 
         let granTotalGanado = 0;
+        let granTotalCria = 0;
         let granTotalConPeso = 0;
         let granTotalPesoReal = 0;
         let granTotalPesoEst = 0;
@@ -198,7 +272,8 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                 });
 
                 const maxDate = dates.length > 0 ? new Date(Math.max(...dates.map(d => d.getTime()))) : null;
-                const count = pData.animales.length;
+                const count = pData.animales.length + pData.criasAlPieCount;
+                const criaTotalRow = (pData.criaCount || 0) + (pData.criasAlPieCount || 0);
 
                 const gmpProm = pData.gmpCount > 0 ? pData.gmpSum / pData.gmpCount : null;
 
@@ -209,6 +284,9 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                 allMarcas.forEach(m => {
                     row[m] = pData.marcasCounts[m] || 0;
                 });
+                if (showCriaCol) {
+                    row['Cría'] = criaTotalRow;
+                }
                 row['Total Ganado'] = count;
                 row['GMP Total'] = gmpProm !== null ? Number(gmpProm.toFixed(1)) : null;
                 row['Último Pesaje'] = maxDate ? format(maxDate, 'dd/MM/yyyy') : 'N/A';
@@ -216,6 +294,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                 row['Peso Estimado Hoy'] = countConPeso > 0 ? Number((sumPesoE / countConPeso).toFixed(1)) : 0;
 
                 granTotalGanado += count;
+                granTotalCria += criaTotalRow;
                 granTotalConPeso += countConPeso;
                 granTotalPesoReal += sumPesoReal;
                 granTotalPesoEst += sumPesoE;
@@ -235,6 +314,9 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
             allMarcas.forEach(m => {
                 totalRow[m] = rowsOutput.reduce((sum: number, r: any) => sum + (r[m] || 0), 0);
             });
+            if (showCriaCol) {
+                totalRow['Cría'] = granTotalCria;
+            }
             totalRow['Total Ganado'] = granTotalGanado;
             const granGmpProm = granGmpCount > 0 ? (granGmpSum / granGmpCount) : null;
             totalRow['GMP Total'] = granGmpProm !== null ? Number(granGmpProm.toFixed(1)) : null;
@@ -245,6 +327,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
         }
 
         setMarcas(allMarcas);
+        setHasCria(showCriaCol);
         setReportData(rowsOutput);
       } catch (err: any) {
         console.error("Error al generar reporte:", err);
@@ -301,7 +384,17 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
     doc.text(`Generado: ${format(new Date(), 'dd/MM/yyyy HH:mm')}`, 14, 31);
 
     // Columnas
-    const columns = ['Rotación', 'Potrero', ...marcas, 'Total', `${getModoLabel(modoGanancia)} Total`, 'Últ. Pesaje', 'Peso Prom.', 'Estimado Hoy'];
+    const columns = [
+      'Rotación',
+      'Potrero',
+      ...marcas,
+      ...(hasCria ? ['Cría'] : []),
+      'Total',
+      `${getModoLabel(modoGanancia)} Total`,
+      'Últ. Pesaje',
+      'Peso Prom.',
+      'Estimado Hoy'
+    ];
 
     // Filas
     const rows = reportData.map(row => {
@@ -309,6 +402,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
         row['Rotación'],
         row['Potrero'],
         ...marcas.map(m => row[m] || '-'),
+        ...(hasCria ? [row['Cría'] || '-'] : []),
         row['Total Ganado'],
         row['GMP Total'] !== null && row['GMP Total'] !== undefined ? `${row['GMP Total'] > 0 ? '+' : ''}${toDisplayValue(row['GMP Total'], modoGanancia).toFixed(modoGanancia === 'GDP' ? 0 : 1)} ${getUnidadLabel(modoGanancia)}` : '-',
         row['Último Pesaje'],
@@ -407,6 +501,9 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                             {marcas.map(m => (
                                 <th key={m} style={{ textAlign: 'center', padding: '12px 8px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>{m}</th>
                             ))}
+                            {hasCria && (
+                                <th style={{ textAlign: 'center', padding: '12px 8px', color: 'var(--success)', fontSize: '0.8rem', fontWeight: 700 }}>Cría</th>
+                            )}
                             <th style={{ textAlign: 'center', padding: '12px 10px', color: 'var(--secondary)', fontWeight: 700 }}>Total</th>
                             <th style={{ textAlign: 'center', padding: '12px 10px', fontWeight: 700 }}>{getModoLabel(modoGanancia)} Total</th>
                             <th style={{ textAlign: 'center', padding: '12px 10px' }}>Últ. Pesaje</th>
@@ -428,6 +525,11 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                                         {row[m] || '-'}
                                     </td>
                                 ))}
+                                {hasCria && (
+                                    <td style={{ textAlign: 'center', padding: '10px', color: row['Cría'] > 0 ? 'var(--success)' : 'var(--text-faint)', fontWeight: row['Cría'] > 0 ? 600 : 400 }}>
+                                        {row['Cría'] || '-'}
+                                    </td>
+                                )}
                                 <td style={{ textAlign: 'center', padding: '10px', fontWeight: 'bold', color: 'var(--secondary)' }}>{row['Total Ganado']}</td>
                                 <td style={{ 
                                     textAlign: 'center', 
