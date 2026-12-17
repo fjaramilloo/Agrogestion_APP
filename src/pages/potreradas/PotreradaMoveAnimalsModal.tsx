@@ -9,8 +9,10 @@ import {
     STAGE_LEVELS,
     normalizeEtapa,
     esToroEntero,
+    esHembra,
     puedeMoverAnimalALote,
     resolverEtapaAlMoverALote,
+    getMensajeMovimientoLoteNoPermitido,
 } from '../../utils/ganancia';
 import type { Potrerada, PotreradaDetailData } from './types';
 
@@ -45,7 +47,9 @@ export default function PotreradaMoveAnimalsModal({
     const isAnimalActivo = (animal: PotreradaDetailData['animales'][number]) =>
         !animal.estado || animal.estado === 'activo';
     const activeAnimales = detailData.animales.filter(isAnimalActivo);
+    const origenNorm = normalizeEtapa(detailData.potrerada.etapa);
     const hasTorosEnOrigen = activeAnimales.some(a => esToroEntero(a));
+    const hasHembrasLevanteEnOrigen = origenNorm === 'levante' && activeAnimales.some(a => esHembra(a));
     const isAnimalEligibleForTarget = (animal: PotreradaDetailData['animales'][number], targetPot = selectedTargetPot) =>
         isAnimalActivo(animal) && (!targetPot || puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPot.etapa));
 
@@ -121,12 +125,16 @@ export default function PotreradaMoveAnimalsModal({
             return;
         }
         if (targetPotCheck) {
-            const ineligible = ids.filter(id => {
-                const animal = detailData.animales.find(a => a.id === id);
-                return animal && !puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPotCheck.etapa);
-            });
-            if (ineligible.length > 0) {
-                await showAlert('Solo los toros enteros pueden moverse desde Levante o Ceba hacia un lote de Cría.', { title: 'Movimiento no permitido', variant: 'warning' });
+            const ineligibleAnimals = ids
+                .map(id => detailData.animales.find(a => a.id === id))
+                .filter((animal): animal is NonNullable<typeof animal> =>
+                    Boolean(animal && !puedeMoverAnimalALote(animal, detailData.potrerada.etapa, targetPotCheck.etapa))
+                );
+            if (ineligibleAnimals.length > 0) {
+                const msg = ineligibleAnimals.length === 1
+                    ? getMensajeMovimientoLoteNoPermitido(ineligibleAnimals[0], detailData.potrerada.etapa, targetPotCheck.etapa)
+                    : `Los animales (${ineligibleAnimals.map(a => `#${a.numero_chapeta}`).join(', ')}) no pueden ingresar a un lote de ${normalizeEtapa(targetPotCheck.etapa)} desde su etapa actual.`;
+                await showAlert(msg, { title: 'Movimiento no permitido', variant: 'warning' });
                 return;
             }
         }
@@ -231,16 +239,18 @@ export default function PotreradaMoveAnimalsModal({
                                 if (p.id === detailData.potrerada.id) return false;
                                 const destNorm = normalizeEtapa(p.etapa);
                                 const targetLevel = STAGE_LEVELS[destNorm] || 0;
-                                const isCriaConToros = destNorm === 'cria' && hasTorosEnOrigen;
-                                return targetLevel >= currentLevel || isCriaConToros;
+                                const isCriaPermitido = destNorm === 'cria' && (hasTorosEnOrigen || hasHembrasLevanteEnOrigen);
+                                return targetLevel >= currentLevel || isCriaPermitido;
                             })
                             .map(p => {
                                 const destNorm = normalizeEtapa(p.etapa);
                                 const targetLevel = STAGE_LEVELS[destNorm] || 0;
-                                const soloTorosNote = targetLevel < currentLevel && destNorm === 'cria' ? ' — Solo toros' : '';
+                                const note = targetLevel < currentLevel && destNorm === 'cria'
+                                    ? (hasTorosEnOrigen && hasHembrasLevanteEnOrigen ? ' — Hembras o toros' : hasHembrasLevanteEnOrigen ? ' — Hembras a cría' : ' — Solo toros')
+                                    : '';
                                 return (
                                     <option key={p.id} value={p.id}>
-                                        {p.nombre} ({p.etapa}) — {p.animalCount} animales{soloTorosNote}
+                                        {p.nombre} ({p.etapa}) — {p.animalCount} animales{note}
                                     </option>
                                 );
                             })}

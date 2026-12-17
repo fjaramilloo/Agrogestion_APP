@@ -328,6 +328,184 @@
   background-color: var(--error-soft-bg);
 }
 
+/* --- Pestañas Hato / Crías y Bottom Sheet Cría --- */
+.inventory-tabs-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.inventory-tab-btn {
+  width: auto;
+  min-height: 44px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.inventory-tab-btn:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.inventory-tab-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.cria-sexo-toggle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cria-sexo-btn {
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.cria-sexo-btn:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.cria-sexo-btn.is-active.is-macho {
+  background: var(--primary-soft-bg);
+  border-color: var(--primary);
+  color: var(--primary-light);
+}
+
+.cria-sexo-btn.is-active.is-hembra {
+  background: var(--secondary-soft-bg);
+  border-color: var(--secondary);
+  color: var(--secondary);
+}
+
+.cria-madre-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+
+.cria-madre-chip {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+.cria-madre-chip:hover:not(:disabled) {
+  background: var(--primary-soft-bg);
+  border-color: var(--primary);
+  transform: none;
+  box-shadow: none;
+}
+
+.crias-mobile-cta-primary {
+  width: 100%;
+  min-height: 50px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.crias-mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.crias-mobile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background-color: var(--bg-dark-paper);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.crias-mobile-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.crias-mobile-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.crias-mobile-meta-label {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.crias-mobile-card-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cria-sheet-actions {
+  display: flex;
+  gap: 10px;
+}
+
 /* ================================================================
    SOLO MÓVIL (<= 768px): Tarjetas sin scroll horizontal
    ================================================================ */
@@ -532,8 +710,46 @@
   }
 
   /* --- 2. Modales responsivos --- */
+  .inventory-tabs-bar {
+    margin-bottom: 14px;
+  }
+
+  .inventory-tab-btn {
+    flex: 1 1 0;
+    min-height: 46px;
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+
+  .inventory-sheet-overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .inventory-sheet-modal {
+    max-width: 100% !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-top-left-radius: 20px !important;
+    border-top-right-radius: 20px !important;
+    max-height: 92dvh;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
   .inventory-modal-card {
     padding: 16px !important;
+  }
+
+  .inventory-modal-card input,
+  .inventory-modal-card select {
+    font-size: 16px !important;
+    min-height: 46px;
+  }
+
+  .inventory-modal-card input[type="checkbox"] {
+    min-height: 20px;
+    width: 20px !important;
+    height: 20px;
   }
 
   .inventory-icon-btn {

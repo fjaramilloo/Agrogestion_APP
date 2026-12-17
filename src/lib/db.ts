@@ -11,8 +11,9 @@ export interface AnimalCacheItem {
   sexo?: 'M' | 'H' | string;
   tipo_macho?: string | null;
   fecha_castracion?: string | null;
-  peso_ingreso?: number;
-  peso_compra?: number;
+  sin_seguimiento_peso?: boolean | null;
+  peso_ingreso?: number | null;
+  peso_compra?: number | null;
   fecha_ingreso: string;
   fecha_ingreso_ceba?: string;
   peso_ingreso_ceba?: number;

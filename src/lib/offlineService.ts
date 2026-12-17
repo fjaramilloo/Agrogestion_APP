@@ -115,7 +115,7 @@ export async function sincronizarCacheFinca(fincaId: string): Promise<void> {
             .from('animales')
             .select(`
               id, numero_chapeta, nombre_propietario, etapa, estado,
-              ok_ceba, sexo, tipo_macho, fecha_castracion, caracteristica,
+              ok_ceba, sexo, tipo_macho, fecha_castracion, caracteristica, sin_seguimiento_peso,
               peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba, peso_ingreso_ceba,
               id_potrerada, id_potrero_actual,
               potreros ( nombre ),
@@ -140,7 +140,7 @@ export async function sincronizarCacheFinca(fincaId: string): Promise<void> {
             .from('animales')
             .select(`
               id, numero_chapeta, etapa, fecha_ingreso, peso_ingreso, peso_compra,
-              fecha_ingreso_ceba, peso_ingreso_ceba, nombre_propietario, estado,
+              fecha_ingreso_ceba, peso_ingreso_ceba, nombre_propietario, estado, sin_seguimiento_peso,
               id_potrerada, fecha_muerte, comprador_venta, fecha_venta, observaciones_venta,
               potreros ( nombre ),
               potreradas:potreradas!animales_id_potrerada_fkey ( nombre ),
@@ -547,6 +547,7 @@ export async function sincronizarCacheFinca(fincaId: string): Promise<void> {
           tipo_macho: a.tipo_macho,
           fecha_castracion: a.fecha_castracion,
           caracteristica: a.caracteristica || null,
+          sin_seguimiento_peso: Boolean(a.sin_seguimiento_peso),
           peso_ingreso: a.peso_ingreso,
           peso_compra: a.peso_compra,
           fecha_ingreso: a.fecha_ingreso,
@@ -787,7 +788,7 @@ async function guardarSnapshotMapa(
           : fetchAllSupabasePages((from, to) =>
               supabase
                 .from('animales')
-                .select('id, id_potrerada, nombre_propietario, etapa, peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba, peso_ingreso_ceba, registros_pesaje (peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted)')
+                .select('id, id_potrerada, nombre_propietario, etapa, sin_seguimiento_peso, peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba, peso_ingreso_ceba, registros_pesaje (peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted)')
                 .eq('id_finca', fincaId)
                 .eq('estado', 'activo')
                 .or('is_deleted.is.null,is_deleted.eq.false')

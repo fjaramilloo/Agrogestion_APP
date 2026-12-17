@@ -246,6 +246,8 @@ export interface PesajeProyeccionInput {
 export interface AnimalProyeccionInput {
     id?: string;
     etapa?: string | null;
+    sexo?: string | null;
+    sin_seguimiento_peso?: boolean | null;
     fecha_ingreso?: string | null;
     peso_ingreso?: number | null;
     peso_compra?: number | null;
@@ -412,6 +414,7 @@ export function calcularFallbackGmpPorEtapa(animales: AnimalProyeccionInput[]): 
     const todos: number[] = [];
 
     for (const a of animales) {
+        if (a.sin_seguimiento_peso) continue;
         const { gmpAcum, gmpUltimo } = extraerTasasEstables(a);
         const tasa = gmpAcum !== null && gmpUltimo !== null
             ? (0.6 * gmpAcum + 0.4 * gmpUltimo)
@@ -550,6 +553,7 @@ export function evaluarLotesParaDespacho(
 
     for (const a of activos) {
         if (!a.id_potrerada) continue;
+        if (a.sin_seguimiento_peso) continue;
         if ((a.etapa || '').toLowerCase() !== etapaObjetivo) continue;
 
         const est = calcularPesoEstimadoHoy(a, { fechaObjetivo, fallbackGmp: fallbackMap });
@@ -666,7 +670,7 @@ export function calcularMetricasMapaPotreradas(
         let sumPeso = 0;
         let sumPesoEstimado = 0;
         let sumDiasSinPesar = 0;
-        let validCount = 0;
+        let validWeightCount = 0;
         let latestPesajeDate: string | null = null;
         const marcasSet = new Set<string>();
 
@@ -680,14 +684,18 @@ export function calcularMetricasMapaPotreradas(
                 }
             }
 
-            const estRes = calcularPesoEstimadoHoy(
-                { ...a, registros_pesaje: pesajesLimpios },
-                { fechaObjetivo: targetDate, fallbackGmp: fallbackPorEtapa }
-            );
-            sumPeso += estRes.pesoActual;
-            sumPesoEstimado += estRes.pesoEstimado;
-            sumDiasSinPesar += estRes.diasSinPesar;
-            validCount++;
+            if (!a.sin_seguimiento_peso) {
+                const estRes = calcularPesoEstimadoHoy(
+                    { ...a, registros_pesaje: pesajesLimpios },
+                    { fechaObjetivo: targetDate, fallbackGmp: fallbackPorEtapa }
+                );
+                if (estRes.pesoActual > 0) {
+                    sumPeso += estRes.pesoActual;
+                    sumPesoEstimado += estRes.pesoEstimado;
+                    sumDiasSinPesar += estRes.diasSinPesar;
+                    validWeightCount++;
+                }
+            }
 
             if (a.nombre_propietario) {
                 marcasSet.add(a.nombre_propietario);
@@ -703,12 +711,12 @@ export function calcularMetricasMapaPotreradas(
             formattedPesajeDate = dias === 0 ? 'Hoy' : dias === 1 ? 'Ayer' : `${dateStr} (hace ${dias}d)`;
         }
 
-        const diasSinPesarProm = validCount > 0 ? Math.round(sumDiasSinPesar / validCount) : 0;
+        const diasSinPesarProm = validWeightCount > 0 ? Math.round(sumDiasSinPesar / validWeightCount) : 0;
 
         result.set(potreradaId, {
-            total_animales: validCount,
-            peso_promedio: validCount > 0 ? Math.round(sumPeso / validCount) : 0,
-            peso_promedio_estimado: validCount > 0 ? Math.round(sumPesoEstimado / validCount) : 0,
+            total_animales: animales.length,
+            peso_promedio: validWeightCount > 0 ? Math.round(sumPeso / validWeightCount) : 0,
+            peso_promedio_estimado: validWeightCount > 0 ? Math.round(sumPesoEstimado / validWeightCount) : 0,
             dias_sin_pesar: diasSinPesarProm,
             confianza_peso: getConfianzaPeso(diasSinPesarProm),
             marcas: Array.from(marcasSet).sort(),
@@ -798,6 +806,10 @@ export function esToroEntero(animal: { sexo?: string | null; tipo_macho?: string
         && (animal.tipo_macho || '').trim().toLowerCase() === 'toro';
 }
 
+export function esHembra(animal: { sexo?: string | null }): boolean {
+    return (animal.sexo || '').trim().toUpperCase() === 'H';
+}
+
 export function puedeMoverAnimalALote(
     animal: { sexo?: string | null; tipo_macho?: string | null; etapa?: string | null },
     etapaOrigen?: string | null,
@@ -811,8 +823,8 @@ export function puedeMoverAnimalALote(
     if (destLevel === 0 || origLevel === 0) return true;
     if (destLevel >= origLevel) return true;
 
-    // Excepción zootécnica: los toros enteros (reproductores) pueden pasar a lotes de Cría
-    return dest === 'cria' && esToroEntero(animal);
+    // Excepción zootécnica: toros enteros (reproductores) y hembras de reemplazo en levante pueden pasar a lotes de Cría
+    return dest === 'cria' && (esToroEntero(animal) || (esHembra(animal) && orig === 'levante'));
 }
 
 export function resolverEtapaAlMoverALote(
@@ -827,6 +839,36 @@ export function resolverEtapaAlMoverALote(
         return actual;
     }
     return dest;
+}
+
+const ETAPA_DISPLAY_LABELS: Record<string, string> = {
+    cria: 'cría',
+    levante: 'levante',
+    ceba: 'ceba',
+};
+
+/**
+ * Devuelve un mensaje descriptivo cuando un animal no puede moverse a un lote por restricción de etapa.
+ */
+export function getMensajeMovimientoLoteNoPermitido(
+    animal: { numero_chapeta?: string | null; etapa?: string | null },
+    etapaOrigen?: string | null,
+    etapaDestino?: string | null
+): string {
+    const chapeta = (animal.numero_chapeta || '').trim();
+    const sujeto = chapeta ? `El animal #${chapeta}` : 'Este animal';
+    const orig = normalizeEtapa(etapaOrigen || animal.etapa);
+    const dest = normalizeEtapa(etapaDestino);
+    const origLabel = ETAPA_DISPLAY_LABELS[orig] || orig || 'actual';
+    const destLabel = ETAPA_DISPLAY_LABELS[dest] || dest || 'destino';
+
+    if (orig === 'ceba') {
+        return `${sujeto} se encuentra en etapa ceba, no puede ingresar a un lote de levante o cría.`;
+    }
+    if (dest === 'cria') {
+        return `${sujeto} se encuentra en etapa ${origLabel}, no puede ingresar a un lote de cría (solo hembras de levante o toros enteros pueden pasar a cría).`;
+    }
+    return `${sujeto} se encuentra en etapa ${origLabel}, no puede ingresar a un lote de ${destLabel}.`;
 }
 
 export const MIN_DIAS_TRAMO_REPORTE_ETAPA = 15;

@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useFeedback } from '../contexts/UiFeedbackContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { Search, Skull, ArrowUpDown, X, Plus, BarChart2 } from 'lucide-react';
+import { Search, Skull, ArrowUpDown, X, Plus, BarChart2, Baby } from 'lucide-react';
 import PropietarioDashboardModal from '../components/PropietarioDashboardModal';
 import ModalUpsell from '../components/ModalUpsell';
 import { LicenseBlockedBanner } from '../components/LicenseBlockedBanner';
@@ -25,6 +25,7 @@ import { localDB } from '../lib/db';
 import InventoryDetailModal from './inventory/InventoryDetailModal';
 import InventoryCreateAnimalModal from './inventory/InventoryCreateAnimalModal';
 import InventoryDeathReportModal from './inventory/InventoryDeathReportModal';
+import CriasAlPieSection from './inventory/CriasAlPieSection';
 import type { Animal, PotreradaOption, PropietarioOption } from './inventory/types';
 import './Inventory.css';
 
@@ -45,6 +46,9 @@ export default function Inventory() {
     const [filterPropietario, setFilterPropietario] = useState('');
     const [filterLateWeighing, setFilterLateWeighing] = useState(false);
     const [filterNegativeGain, setFilterNegativeGain] = useState(false);
+    const [activeTab, setActiveTab] = useState<'hato' | 'crias'>('hato');
+    const [autoOpenNacimiento, setAutoOpenNacimiento] = useState(false);
+    const [criasAlPieCount, setCriasAlPieCount] = useState<number>(0);
 
     // sorting states
     const [sortBy, setSortBy] = useState('dias_pesaje');
@@ -53,14 +57,26 @@ export default function Inventory() {
     const [umbralMedioGmp, setUmbralMedioGmp] = useState(10);
     const isMobile = useIsMobile();
 
-    // Efecto para capturar filtros desde notificaciones
+    // Efecto para capturar filtros, pestaña o acción rápida desde notificaciones / Push / Dashboard
     useEffect(() => {
-        const state = location.state as { filterType?: string };
-        if (state?.filterType === 'vencidos') {
+        const params = new URLSearchParams(location.search);
+        const tabParam = params.get('tab');
+        const actionParam = params.get('action');
+        const state = location.state as { filterType?: string; activeTab?: 'hato' | 'crias'; openNacimiento?: boolean } | null;
+
+        if (tabParam === 'crias' || state?.activeTab === 'crias') {
+            setActiveTab('crias');
+            if (actionParam === 'nacimiento' || state?.openNacimiento) {
+                setAutoOpenNacimiento(true);
+            }
+            window.history.replaceState({}, document.title, location.pathname);
+        } else if (state?.filterType === 'vencidos') {
+            setActiveTab('hato');
             setFilterLateWeighing(true);
             setFilterNegativeGain(false);
             window.history.replaceState({}, document.title);
         } else if (state?.filterType === 'perdida') {
+            setActiveTab('hato');
             setFilterNegativeGain(true);
             setFilterLateWeighing(false);
             window.history.replaceState({}, document.title);
@@ -126,7 +142,8 @@ export default function Inventory() {
                         tipo_macho: a.tipo_macho,
                         caracteristica: a.caracteristica || null,
                         etapa: a.etapa,
-                        peso_ingreso: a.peso_ingreso || 0,
+                        sin_seguimiento_peso: Boolean(a.sin_seguimiento_peso),
+                        peso_ingreso: a.peso_ingreso ?? null,
                         peso_compra: a.peso_compra,
                         fecha_ingreso: a.fecha_ingreso,
                         fecha_ingreso_ceba: a.fecha_ingreso_ceba,
@@ -157,7 +174,7 @@ export default function Inventory() {
 
         // 3. REVALIDACIÓN EN SEGUNDO PLANO (Solo si hay conexión real y no estamos en Modo Campo)
         try {
-            const [configRes, animalesRes, ultimosPesajesRes, potsRes, propRes] = await Promise.all([
+            const [configRes, animalesRes, ultimosPesajesRes, potsRes, propRes, criasCountRes] = await Promise.all([
                 supabase
                     .from('configuracion_kpi')
                     .select('umbral_alto_gmp, umbral_medio_gmp, precio_venta_promedio, participacion_utilidad')
@@ -168,7 +185,7 @@ export default function Inventory() {
                         .from('animales')
                         .select(`
                             id, numero_chapeta, nombre_propietario, especie, sexo, tipo_macho, etapa, caracteristica,
-                            peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba,
+                            sin_seguimiento_peso, peso_ingreso, peso_compra, fecha_ingreso, fecha_ingreso_ceba,
                             peso_ingreso_ceba, estado, id_potrerada, creado_en,
                             potreradas:potreradas!animales_id_potrerada_fkey ( nombre ),
                             potreros ( nombre )
@@ -199,8 +216,18 @@ export default function Inventory() {
                     .select('id, nombre')
                     .eq('id_finca', fincaId)
                     .order('nombre', { ascending: true })
-                    .limit(10000)
+                    .limit(10000),
+                supabase
+                    .from('registros_cria')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('id_finca', fincaId)
+                    .eq('estado', 'al_pie')
+                    .or('is_deleted.is.null,is_deleted.eq.false')
             ]);
+
+            if (typeof criasCountRes?.count === 'number') {
+                setCriasAlPieCount(criasCountRes.count);
+            }
 
             if (configRes.data) {
                 setUmbralAltoGmp(configRes.data.umbral_alto_gmp ?? 20);
@@ -268,6 +295,7 @@ export default function Inventory() {
                             nombre_propietario: a.nombre_propietario,
                             etapa: a.etapa,
                             caracteristica: a.caracteristica || null,
+                            sin_seguimiento_peso: Boolean(a.sin_seguimiento_peso),
                             estado: 'activo' as const,
                             peso_ingreso: a.peso_ingreso,
                             peso_compra: a.peso_compra,
@@ -357,7 +385,7 @@ export default function Inventory() {
                 const matchesPropietario = filterPropietario ? a.nombre_propietario === filterPropietario : true;
 
                 // Filtros de notificaciones
-                const matchesVencidos = filterLateWeighing ? (a.diasDesdeUltimoPesaje || 0) > 90 : true;
+                const matchesVencidos = filterLateWeighing ? (!a.sin_seguimiento_peso && (a.diasDesdeUltimoPesaje || 0) > 90) : true;
                 const matchesPerdida = filterNegativeGain ? (() => {
                     const registros = a.registros_pesaje || [];
                     if (registros.length >= 2) {
@@ -418,7 +446,7 @@ export default function Inventory() {
             const fechaInicio = a.fecha_ingreso;
             const gmpUltimo = calcularGmpUltimoPeriodo(ultimoP, fechaInicio, pesoBase, penultimoP);
 
-            if (gmpUltimo !== null && gmpUltimo <= umbralMedioGmp) {
+            if (!a.sin_seguimiento_peso && gmpUltimo !== null && gmpUltimo <= umbralMedioGmp) {
                 alertas++;
             }
         });
@@ -472,6 +500,47 @@ export default function Inventory() {
                 overLimitDetail="Toda tu información histórica está visible e intacta. Para habilitar nuevos pesajes y compras, actualiza tu plan."
             />
 
+            <div className="inventory-tabs-bar" role="tablist" aria-label="Vistas de inventario">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'hato'}
+                    onClick={() => setActiveTab('hato')}
+                    className={`inventory-tab-btn${activeTab === 'hato' ? ' is-active' : ''}`}
+                >
+                    <span>Hato Numerado ({animales.length})</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'crias'}
+                    onClick={() => setActiveTab('crias')}
+                    className={`inventory-tab-btn${activeTab === 'crias' ? ' is-active' : ''}`}
+                >
+                    <Baby size={16} aria-hidden="true" />
+                    <span>Crías al Pie ({criasAlPieCount})</span>
+                </button>
+            </div>
+
+            {activeTab === 'crias' ? (
+                <CriasAlPieSection
+                    fincaId={fincaId}
+                    canWrite={role === 'administrador' || role === 'vaquero' || isSuperAdmin}
+                    isMobile={isMobile}
+                    animalesActivos={animales}
+                    potreradasDisponibles={potreradasDisponibles}
+                    propietariosLista={propietariosLista}
+                    isBloqueado={isBloqueado}
+                    autoOpenNacimiento={autoOpenNacimiento}
+                    onAutoOpenHandled={() => setAutoOpenNacimiento(false)}
+                    onShowUpsell={() => setShowUpsellModal(true)}
+                    onChanged={async () => {
+                        if (refreshLicencia) await refreshLicencia();
+                        await fetchAnimales();
+                    }}
+                />
+            ) : (
+            <>
             <div className="inventory-kpi-grid">
                 <div className="card inventory-kpi-card" style={{ background: 'var(--primary-soft-bg)', border: '1px solid var(--primary-soft-border)' }}>
                     <div className="inventory-kpi-label">Total Animales</div>
@@ -659,8 +728,11 @@ export default function Inventory() {
                                 const fechaInicio = animal.fecha_ingreso;
 
                                 const tienePesajePosterior = Boolean(ultimoP && esPesajePosteriorAIngreso(ultimoP.fecha, fechaInicio));
+                                const sinControlPeso = Boolean(animal.sin_seguimiento_peso);
                                 const fechaU = tienePesajePosterior && ultimoP ? formatLocalDate(ultimoP.fecha) : 'Sin pesajes';
-                                const pesoU = tienePesajePosterior && ultimoP ? `${Math.round(ultimoP.peso)} kg` : `${Math.round(pesoBase)} kg*`;
+                                const pesoU = tienePesajePosterior && ultimoP
+                                    ? `${Math.round(ultimoP.peso)} kg`
+                                    : (pesoBase > 0 ? `${Math.round(pesoBase)} kg*` : 'Sin peso');
 
                                 const gananciaTotal = tienePesajePosterior && ultimoP ? (ultimoP.peso - pesoBase) : 0;
                                 const gmpUltimo = calcularGmpUltimoPeriodo(ultimoP, fechaInicio, pesoBase, penultimoP);
@@ -715,14 +787,25 @@ export default function Inventory() {
                                         </td>
                                         <td className="inventory-col-pesaje" style={{ padding: '16px' }}>
                                             <span className="inventory-cell-prefix">Último pesaje</span>
-                                            <div style={{
-                                                fontWeight: 'bold',
-                                                fontSize: '1.05rem',
-                                                color: (animal.diasDesdeUltimoPesaje || 0) > 90 ? 'var(--error)' : 'var(--text-main)'
-                                            }}>
-                                                Hace {animal.diasDesdeUltimoPesaje} {animal.diasDesdeUltimoPesaje === 1 ? 'día' : 'días'}
-                                            </div>
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{tienePesajePosterior ? fechaU : 'Ingreso: ' + formatLocalDate(animal.fecha_ingreso)}</div>
+                                            {sinControlPeso && !tienePesajePosterior ? (
+                                                <>
+                                                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-muted)' }}>
+                                                        Sin control de peso
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ingreso: {formatLocalDate(animal.fecha_ingreso)}</div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div style={{
+                                                        fontWeight: 'bold',
+                                                        fontSize: '1.05rem',
+                                                        color: (!sinControlPeso && (animal.diasDesdeUltimoPesaje || 0) > 90) ? 'var(--error)' : 'var(--text-main)'
+                                                    }}>
+                                                        Hace {animal.diasDesdeUltimoPesaje} {animal.diasDesdeUltimoPesaje === 1 ? 'día' : 'días'}
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{tienePesajePosterior ? fechaU : 'Ingreso: ' + formatLocalDate(animal.fecha_ingreso)}</div>
+                                                </>
+                                            )}
                                         </td>
                                         <td className="inventory-col-peso" style={{ padding: '16px' }}>
                                             <div style={{ fontWeight: 'bold', fontSize: '1.05rem' }}>{pesoU}</div>
@@ -773,6 +856,8 @@ export default function Inventory() {
                     </tbody>
                 </table>
             </div>
+            </>
+            )}
 
             {showMuerteModal && (
                 <InventoryDeathReportModal

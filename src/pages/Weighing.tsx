@@ -20,7 +20,7 @@ interface AnimalPreview {
     id: string;
     numero_chapeta: string;
     peso_ingreso: number;
-    peso_compra?: number;
+    peso_compra?: number | null;
     fecha_ingreso: string;
     etapa: string;
     ultimo_peso?: number;

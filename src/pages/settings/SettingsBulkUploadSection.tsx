@@ -228,7 +228,17 @@ export default function SettingsBulkUploadSection({
                         const fechaErr = getGanadoDateError(fechaFinal, `Fila ${index + 2} (${row.numero_chapeta || 'sin chapeta'}): Fecha de ingreso`);
                         if (fechaErr) throw new Error(fechaErr);
 
-                        const pesoIngreso = cleanNumber(row.peso_ingreso);
+                        const rawSinPeso = row.sin_seguimiento_peso?.toString().trim().toLowerCase() || '';
+                        const sinPesoExplicito = ['si', 'sí', 'true', '1', 'x', 'yes'].includes(rawSinPeso);
+                        const rawPesoStr = row.peso_ingreso?.toString().trim() ?? '';
+                        const pesoNum = rawPesoStr ? cleanNumber(rawPesoStr) : 0;
+                        const sinSeguimientoPeso = sinPesoExplicito || (etapa === 'cria' && pesoNum <= 0);
+                        const pesoIngresoFinal = pesoNum > 0 ? Math.round(pesoNum) : null;
+
+                        if (!sinSeguimientoPeso && (pesoIngresoFinal === null || pesoIngresoFinal <= 0)) {
+                            throw new Error(`Fila ${index + 2} (${row.numero_chapeta || 'sin chapeta'}): Falta peso_ingreso (o marca sin_seguimiento_peso = SI para ganado de cría/vientre).`);
+                        }
+
                         const sexoFinal = row.sexo?.toUpperCase() || 'M';
                         const tipoMachoCSV = row.tipo_macho?.toString().toLowerCase().trim();
                         const tipoMachoFinal = sexoFinal === 'M'
@@ -243,12 +253,14 @@ export default function SettingsBulkUploadSection({
                             sexo: sexoFinal,
                             etapa,
                             fecha_ingreso: fechaFinal,
-                            peso_ingreso: pesoIngreso,
+                            peso_ingreso: pesoIngresoFinal,
+                            sin_seguimiento_peso: sinSeguimientoPeso,
+                            caracteristica: row.caracteristica?.toString().trim() || null,
                             id_potrerada: potreradaNombre ? (mapPotreradas.get(potreradaNombre) ?? null) : null,
                             id_potrero_actual: potreroNombre ? (mapPotreros.get(potreroNombre) ?? null) : null,
                             estado: 'activo',
                             fecha_ingreso_ceba: etapa === 'ceba' ? fechaFinal : null,
-                            peso_ingreso_ceba: etapa === 'ceba' ? pesoIngreso : null,
+                            peso_ingreso_ceba: etapa === 'ceba' ? pesoIngresoFinal : null,
                             ok_ceba: false,
                             tipo_macho: tipoMachoFinal,
                             proveedor_compra: row.proveedor || row.proveedor_compra || null,
@@ -333,23 +345,27 @@ export default function SettingsBulkUploadSection({
                         insertados = nuevosAnimales?.length ?? 0;
 
                         if (nuevosAnimales && nuevosAnimales.length > 0) {
-                            const pesajesIniciales = nuevosAnimales.map((animal: any) => ({
-                                id_animal: animal.id,
-                                peso: animal.peso_ingreso,
-                                fecha: animal.fecha_ingreso,
-                                etapa: animal.etapa,
-                                id_potrero: animal.id_potrero_actual,
-                                gdp_calculada: 0,
-                                id_carga_masiva: idCargaMasiva
-                            }));
+                            const pesajesIniciales = nuevosAnimales
+                                .filter((animal: any) => animal.peso_ingreso != null && Number(animal.peso_ingreso) > 0)
+                                .map((animal: any) => ({
+                                    id_animal: animal.id,
+                                    peso: animal.peso_ingreso,
+                                    fecha: animal.fecha_ingreso,
+                                    etapa: animal.etapa,
+                                    id_potrero: animal.id_potrero_actual,
+                                    gdp_calculada: 0,
+                                    id_carga_masiva: idCargaMasiva
+                                }));
 
-                            const { error: errPesajesInit } = await supabase
-                                .from('registros_pesaje')
-                                .insert(pesajesIniciales);
+                            if (pesajesIniciales.length > 0) {
+                                const { error: errPesajesInit } = await supabase
+                                    .from('registros_pesaje')
+                                    .insert(pesajesIniciales);
 
-                            if (errPesajesInit) {
-                                console.error('Error al crear pesajes iniciales para animales nuevos:', errPesajesInit);
-                                throw new Error('Los animales se crearon, pero falló el registro de sus pesajes iniciales: ' + errPesajesInit.message);
+                                if (errPesajesInit) {
+                                    console.error('Error al crear pesajes iniciales para animales nuevos:', errPesajesInit);
+                                    throw new Error('Los animales se crearon, pero falló el registro de sus pesajes iniciales: ' + errPesajesInit.message);
+                                }
                             }
                         }
 

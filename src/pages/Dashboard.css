@@ -400,6 +400,16 @@ button.dashboard-finca-stat--danger:hover:not(:disabled) {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  .dashboard-secondary-item--full {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-secondary-link--featured {
+    border-color: var(--primary-soft-border);
+    background: linear-gradient(135deg, var(--primary-soft-bg) 0%, var(--bg-dark-paper) 100%);
+    color: var(--primary-light);
+  }
 }
 
 /* ========================================================

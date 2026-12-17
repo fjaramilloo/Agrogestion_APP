@@ -8,6 +8,7 @@ import {
     normalizeEtapa,
     puedeMoverAnimalALote,
     resolverEtapaAlMoverALote,
+    getMensajeMovimientoLoteNoPermitido,
 } from '../../utils/ganancia';
 import type { AnimalPotrero, Potrerada } from './types';
 
@@ -70,7 +71,7 @@ export default function PotreradaManageAnimalsModal({
         const etapaLote = normalizeEtapa(managingPotrerada.etapa);
         if (animalObj && !puedeMoverAnimalALote(animalObj, animalObj.etapa, etapaLote)) {
             await showAlert(
-                'Solo los toros enteros pueden agregarse desde Levante o Ceba a un lote de Cría.',
+                getMensajeMovimientoLoteNoPermitido(animalObj, animalObj.etapa, etapaLote),
                 { title: 'Movimiento no permitido', variant: 'warning' }
             );
             return;

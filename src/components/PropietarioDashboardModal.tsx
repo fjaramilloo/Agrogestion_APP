@@ -33,7 +33,8 @@ interface Animal {
     id: string;
     numero_chapeta: string;
     etapa: string;
-    peso_ingreso: number;
+    sin_seguimiento_peso?: boolean | null;
+    peso_ingreso: number | null;
     peso_compra?: number | null;
     fecha_ingreso: string;
     potreroNombre?: string;
@@ -101,7 +102,7 @@ export default function PropietarioDashboardModal({
         // PASO 2: Sumar todos los kilos iniciales
         let totalKilosIniciales = 0;
         animales.forEach(a => {
-            totalKilosIniciales += (a.peso_compra ?? a.peso_ingreso);
+            totalKilosIniciales += (a.peso_compra ?? a.peso_ingreso ?? 0);
         });
 
         // PASO 3: Precio por kilo de compra
@@ -117,8 +118,8 @@ export default function PropietarioDashboardModal({
         const fallbackPorEtapa = calcularFallbackGmpPorEtapa(animales);
 
         animales.forEach(a => {
-            const pesoBaseFinanciero = a.peso_compra ?? a.peso_ingreso;
-            const pesoBaseFinca = a.peso_ingreso ?? a.peso_compra;
+            const pesoBaseFinanciero = a.peso_compra ?? a.peso_ingreso ?? 0;
+            const pesoBaseFinca = a.peso_ingreso ?? a.peso_compra ?? 0;
             const ultimoP = a.registros_pesaje?.[0];
             const penultimoP = a.registros_pesaje?.[1];
             const tienePesajePosterior = Boolean(ultimoP && esPesajePosteriorAIngreso(ultimoP.fecha, a.fecha_ingreso));
@@ -159,7 +160,7 @@ export default function PropietarioDashboardModal({
             }
 
             // ---- CÁLCULOS FINANCIEROS ----
-            if (capitalInvertido > 0 && precioVentaPromedio > 0 && precioPorKiloCompra > 0) {
+            if (!a.sin_seguimiento_peso && pesoBaseFinanciero > 0 && capitalInvertido > 0 && precioVentaPromedio > 0 && precioPorKiloCompra > 0) {
                 // PASO 4: Valor unitario de compra del animal
                 const valorCompra = pesoBaseFinanciero * precioPorKiloCompra;
 

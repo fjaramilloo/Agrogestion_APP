@@ -209,6 +209,7 @@ export const FarmMapPage: React.FC = () => {
             id_potrerada,
             nombre_propietario,
             etapa,
+            sin_seguimiento_peso,
             peso_ingreso,
             peso_compra,
             fecha_ingreso,

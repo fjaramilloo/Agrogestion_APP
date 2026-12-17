@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Trash2, Pencil, Check, MapPin } from 'lucide-react';
+import { X, Trash2, Pencil, Check, MapPin, Baby } from 'lucide-react';
 import { es } from 'date-fns/locale';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '../../lib/supabase';
@@ -73,6 +73,17 @@ export default function InventoryDetailModal({
 
     // Edición de pesajes
     const [editingPesaje, setEditingPesaje] = useState<{ id: string; fecha: string; peso: string } | null>(null);
+    // Historial materno (solo hembras)
+    const [criasMadre, setCriasMadre] = useState<Array<{
+        id: string;
+        fecha_nacimiento: string;
+        sexo: 'M' | 'H';
+        estado: string;
+        numero_unico: string | null;
+        fecha_destete?: string | null;
+        peso_destete?: number | null;
+        caracteristica?: string | null;
+    }>>([]);
 
     useEffect(() => {
         let cancelled = false;
@@ -80,6 +91,7 @@ export default function InventoryDetailModal({
         setIsEditingCaract(false);
         setEditingPesaje(null);
         setEditChapetaError('');
+        setCriasMadre([]);
 
         const fetchFullHistory = async () => {
             try {
@@ -112,13 +124,30 @@ export default function InventoryDetailModal({
             } catch {
                 // Silencioso en modo offline; se mantiene el historial cacheado
             }
+
+            if ((animal.sexo || '').toUpperCase() === 'H') {
+                try {
+                    const { data: criasData } = await supabase
+                        .from('registros_cria')
+                        .select('id, fecha_nacimiento, sexo, estado, numero_unico, fecha_destete, peso_destete, caracteristica')
+                        .eq('id_madre', animal.id)
+                        .or('is_deleted.is.null,is_deleted.eq.false')
+                        .order('fecha_nacimiento', { ascending: false });
+
+                    if (!cancelled && criasData) {
+                        setCriasMadre(criasData as any);
+                    }
+                } catch {
+                    // Silencioso en modo offline
+                }
+            }
         };
 
         void fetchFullHistory();
         return () => {
             cancelled = true;
         };
-    }, [animal.id]);
+    }, [animal.id, animal.sexo]);
 
     const checkEditChapetaUnica = async (val: string) => {
         const target = val.trim();
@@ -587,6 +616,23 @@ export default function InventoryDetailModal({
                                 {animal.nombre_propietario}
                             </span>
 
+                            {animal.sin_seguimiento_peso && (
+                                <>
+                                    <span style={{ color: 'var(--text-faint)', fontSize: '0.8rem' }}>•</span>
+                                    <span style={{
+                                        backgroundColor: 'var(--secondary-soft-bg)',
+                                        color: 'var(--secondary)',
+                                        border: '1px solid var(--secondary-soft-border)',
+                                        padding: '2px 8px',
+                                        borderRadius: '6px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                    }}>
+                                        Sin control de peso
+                                    </span>
+                                </>
+                            )}
+
                             {animal.especie && (
                                 <>
                                     <span style={{ color: 'var(--text-faint)', fontSize: '0.8rem' }}>•</span>
@@ -771,7 +817,9 @@ export default function InventoryDetailModal({
                 }}>
                     <div style={{ backgroundColor: 'var(--surface-subtle)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '4px' }}>Último Pesaje</div>
-                        <div style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 'bold', color: 'var(--text-main)' }}>{pesoU} kg</div>
+                        <div style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 'bold', color: 'var(--text-main)' }}>
+                            {pesoU > 0 ? `${pesoU} kg` : 'Sin peso'}
+                        </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--primary-light)', marginTop: '4px' }}>{ultimoP ? 'Pesaje: ' : 'Llegada: '} {fechaU}</div>
                     </div>
                     <div style={{ backgroundColor: 'var(--surface-subtle)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
@@ -789,21 +837,99 @@ export default function InventoryDetailModal({
                         <div style={{ backgroundColor: 'var(--secondary-soft-bg)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--secondary-soft-border)' }}>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '4px' }}>Peso de Compra</div>
                             <div style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 'bold', color: 'var(--secondary)' }}>{Math.round(animal.peso_compra)} kg</div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>Llegada: {animal.peso_ingreso} kg</div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>Llegada: {animal.peso_ingreso ?? '-'} kg</div>
                         </div>
                     )}
                     <div style={{ backgroundColor: 'var(--surface-subtle)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--border-subtle)' }}>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '4px' }}>Peso Estimado (Hoy)</div>
-                        <div style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 'bold', color: confianzaHoy === 'vencida' ? 'var(--warning)' : 'var(--primary-light)' }}>
-                            {estimadoHoy.toFixed(1)} kg
+                        <div style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 'bold', color: animal.sin_seguimiento_peso && pesoU === 0 ? 'var(--text-muted)' : (confianzaHoy === 'vencida' ? 'var(--warning)' : 'var(--primary-light)') }}>
+                            {animal.sin_seguimiento_peso && pesoU === 0 ? 'No aplica' : `${estimadoHoy.toFixed(1)} kg`}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: confianzaHoy === 'vencida' ? 'var(--warning)' : 'var(--text-muted)', marginTop: '4px' }}>
-                            {confianzaHoy === 'vencida'
-                                ? `⚠️ Congelado (${diasHoy} d sin pesar)`
-                                : (diasHoy > 0 ? `+${(estimadoHoy - pesoU).toFixed(1)} kg (${diasHoy} d)` : 'Calculado a la fecha')}
+                        <div style={{ fontSize: '0.72rem', color: (!animal.sin_seguimiento_peso && confianzaHoy === 'vencida') ? 'var(--warning)' : 'var(--text-muted)', marginTop: '4px' }}>
+                            {animal.sin_seguimiento_peso && pesoU === 0
+                                ? 'Cría / Vientre sin báscula'
+                                : (confianzaHoy === 'vencida'
+                                    ? `⚠️ Congelado (${diasHoy} d sin pesar)`
+                                    : (diasHoy > 0 ? `+${(estimadoHoy - pesoU).toFixed(1)} kg (${diasHoy} d)` : 'Calculado a la fecha'))}
                         </div>
                     </div>
                 </div>
+
+                {(animal.sexo || '').toUpperCase() === 'H' && (
+                    <div style={{
+                        backgroundColor: 'var(--surface-subtle)',
+                        border: '1px solid var(--primary-soft-border)',
+                        borderRadius: '12px',
+                        padding: '16px',
+                        marginBottom: '24px'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--primary-light)' }}>
+                                <Baby size={18} aria-hidden="true" /> Historial Materno y Partos
+                            </h3>
+                            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                {criasMadre.length} {criasMadre.length === 1 ? 'parto registrado' : 'partos registrados'}
+                            </span>
+                        </div>
+                        {criasMadre.length === 0 ? (
+                            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                Aún no tiene partos asociados en la finca. Cuando registres un nacimiento en Crías al Pie con esta chapeta, aparecerán aquí sus crías, pesos al destete e intervalo entre partos.
+                            </p>
+                        ) : (() => {
+                            const destetadas = criasMadre.filter(c => c.estado === 'destetado');
+                            const pesosDest = destetadas.map(c => Number(c.peso_destete || 0)).filter(p => p > 0);
+                            const promDestete = pesosDest.length > 0 ? Math.round(pesosDest.reduce((s, v) => s + v, 0) / pesosDest.length) : 0;
+                            const ordenadasAsc = [...criasMadre].sort((a, b) => a.fecha_nacimiento.localeCompare(b.fecha_nacimiento));
+                            let iepMeses: number | null = null;
+                            if (ordenadasAsc.length >= 2) {
+                                let sumDias = 0;
+                                for (let i = 1; i < ordenadasAsc.length; i++) {
+                                    sumDias += Math.max(0, calcularDiasEntreFechas(ordenadasAsc[i - 1].fecha_nacimiento, ordenadasAsc[i].fecha_nacimiento));
+                                }
+                                iepMeses = (sumDias / (ordenadasAsc.length - 1)) / 30;
+                            }
+                            return (
+                                <>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+                                        <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-card)' }}>
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Destetadas</div>
+                                            <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>{destetadas.length} / {criasMadre.length}</div>
+                                        </div>
+                                        <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-card)' }}>
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Peso Prom. Destete</div>
+                                            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--primary-light)' }}>
+                                                {promDestete > 0 ? `${promDestete} kg` : 'N/A'}
+                                            </div>
+                                        </div>
+                                        <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-card)' }}>
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>IEP Promedio</div>
+                                            <div style={{ fontSize: '1.1rem', fontWeight: 700 }}>
+                                                {iepMeses !== null ? `${iepMeses.toFixed(1)} meses` : 'N/A'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                        {criasMadre.map(c => (
+                                            <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', fontSize: '0.82rem' }}>
+                                                <span>
+                                                    <strong>{formatLocalDate(c.fecha_nacimiento)}</strong> · {c.sexo === 'M' ? 'Macho' : 'Hembra'}
+                                                    {c.caracteristica ? ` (${c.caracteristica})` : ''}
+                                                </span>
+                                                <span style={{ fontWeight: 600, color: c.estado === 'destetado' ? 'var(--success)' : c.estado === 'muerto' ? 'var(--error)' : 'var(--primary-light)' }}>
+                                                    {c.estado === 'destetado'
+                                                        ? `Destetado #${c.numero_unico || ''}${c.peso_destete ? ` · ${Math.round(c.peso_destete)} kg` : ''}`
+                                                        : c.estado === 'muerto'
+                                                            ? 'Muerto'
+                                                            : 'Al pie'}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
+                            );
+                        })()}
+                    </div>
+                )}
 
                 <h3 style={{ fontSize: '1.05rem', marginBottom: '12px', fontWeight: '600', color: 'var(--text-main)' }}>Evolución de Peso</h3>
                 <div className="inventory-detail-chart" style={{ height: '240px', width: '100%', marginBottom: '28px' }}>
@@ -899,7 +1025,7 @@ export default function InventoryDetailModal({
                                             {item.esIngreso && <div style={{ fontSize: '0.7rem', color: 'var(--primary)', marginTop: '2px', fontWeight: 'bold' }}>INGRESO</div>}
                                         </td>
                                         <td className="inventory-hist-peso" style={{ padding: '12px 16px', fontWeight: 'bold' }}>
-                                            {item.peso}
+                                            {item.peso > 0 ? item.peso : 'Sin peso'}
                                         </td>
                                         <td className="inventory-hist-gmp" style={{ padding: '12px 16px' }}>
                                             {item.esIngreso ? (

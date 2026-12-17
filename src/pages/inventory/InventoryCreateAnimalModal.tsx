@@ -26,7 +26,8 @@ const createInitialAnimalState = () => ({
     fecha_ingreso: getLocalIsoDate(),
     id_potrerada: '',
     tipo_macho: 'toro',
-    caracteristica: ''
+    caracteristica: '',
+    sin_seguimiento_peso: false
 });
 
 export default function InventoryCreateAnimalModal({
@@ -70,7 +71,8 @@ export default function InventoryCreateAnimalModal({
 
     const handleCrearAnimal = async () => {
         const chapetaTrim = nuevoAnimal.numero_chapeta.trim();
-        const isFormValid = chapetaTrim && nuevoAnimal.peso_ingreso && nuevoAnimal.nombre_propietario && nuevoAnimal.especie && nuevoAnimal.sexo && nuevoAnimal.etapa && nuevoAnimal.fecha_ingreso && !isChapetaTaken;
+        const pesoRequeridoOk = nuevoAnimal.sin_seguimiento_peso || Boolean(nuevoAnimal.peso_ingreso.trim());
+        const isFormValid = chapetaTrim && pesoRequeridoOk && nuevoAnimal.nombre_propietario && nuevoAnimal.especie && nuevoAnimal.sexo && nuevoAnimal.etapa && nuevoAnimal.fecha_ingreso && !isChapetaTaken;
         if (!fincaId || !isFormValid) return;
         setSaving(true);
         setMsjErrorCrear('');
@@ -91,8 +93,14 @@ export default function InventoryCreateAnimalModal({
                 }
             }
 
-            const pesoIngresoNum = Math.round(parseDecimalInput(nuevoAnimal.peso_ingreso));
-            if (isNaN(pesoIngresoNum) || pesoIngresoNum <= 0) {
+            let pesoIngresoNum: number | null = null;
+            if (nuevoAnimal.peso_ingreso.trim()) {
+                const parsedPeso = Math.round(parseDecimalInput(nuevoAnimal.peso_ingreso));
+                if (isNaN(parsedPeso) || parsedPeso <= 0) {
+                    throw new Error('Por favor ingrese un peso de ingreso numérico válido mayor a cero.');
+                }
+                pesoIngresoNum = parsedPeso;
+            } else if (!nuevoAnimal.sin_seguimiento_peso) {
                 throw new Error('Por favor ingrese un peso de ingreso numérico válido mayor a cero.');
             }
 
@@ -125,6 +133,7 @@ export default function InventoryCreateAnimalModal({
                     id_potrero_actual: activePotreroId,
                     tipo_macho: nuevoAnimal.sexo === 'M' ? nuevoAnimal.tipo_macho.toLowerCase() : null,
                     caracteristica: nuevoAnimal.caracteristica.trim() || null,
+                    sin_seguimiento_peso: nuevoAnimal.sin_seguimiento_peso,
                     estado: 'activo'
                 }])
                 .select()
@@ -224,7 +233,18 @@ export default function InventoryCreateAnimalModal({
                     )}
                     <div>
                         <label htmlFor="inv-new-etapa">Etapa*</label>
-                        <select id="inv-new-etapa" value={nuevoAnimal.etapa} onChange={e => setNuevoAnimal({ ...nuevoAnimal, etapa: e.target.value })}>
+                        <select
+                            id="inv-new-etapa"
+                            value={nuevoAnimal.etapa}
+                            onChange={e => {
+                                const nextEtapa = e.target.value;
+                                setNuevoAnimal({
+                                    ...nuevoAnimal,
+                                    etapa: nextEtapa,
+                                    ...(nextEtapa === 'cria' ? { sin_seguimiento_peso: true } : {})
+                                });
+                            }}
+                        >
                             <option value="cria">Cría</option>
                             <option value="levante">Levante</option>
                             <option value="ceba">Ceba</option>
@@ -232,10 +252,25 @@ export default function InventoryCreateAnimalModal({
                     </div>
                 </div>
 
+                <div style={{ marginBottom: '14px', padding: '10px 12px', borderRadius: '8px', background: 'var(--surface-subtle)', border: '1px solid var(--border-subtle)' }}>
+                    <label htmlFor="inv-new-sin-peso" style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: 0, cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600 }}>
+                        <input
+                            id="inv-new-sin-peso"
+                            type="checkbox"
+                            checked={nuevoAnimal.sin_seguimiento_peso}
+                            onChange={e => setNuevoAnimal({ ...nuevoAnimal, sin_seguimiento_peso: e.target.checked })}
+                            style={{ width: 'auto', margin: 0 }}
+                        />
+                        <span>Sin seguimiento de peso (Cría / Vientre — no exige peso ni genera alertas de báscula)</span>
+                    </label>
+                </div>
+
                 <div className="inventory-create-grid-2">
                     <div>
-                        <label htmlFor="inv-new-peso">Peso Ingreso (kg)*</label>
-                        <input id="inv-new-peso" type="text" inputMode="decimal" value={nuevoAnimal.peso_ingreso} onChange={e => setNuevoAnimal({ ...nuevoAnimal, peso_ingreso: sanitizeDecimalInput(e.target.value) })} placeholder="0" />
+                        <label htmlFor="inv-new-peso">
+                            Peso Ingreso (kg){nuevoAnimal.sin_seguimiento_peso ? ' (Opcional)' : '*'}
+                        </label>
+                        <input id="inv-new-peso" type="text" inputMode="decimal" value={nuevoAnimal.peso_ingreso} onChange={e => setNuevoAnimal({ ...nuevoAnimal, peso_ingreso: sanitizeDecimalInput(e.target.value) })} placeholder={nuevoAnimal.sin_seguimiento_peso ? 'Opcional' : '0'} />
                     </div>
                     <div>
                         <label htmlFor="inv-new-fecha">Fecha Ingreso*</label>
@@ -338,7 +373,7 @@ export default function InventoryCreateAnimalModal({
                         type="button"
                         onClick={handleCrearAnimal}
                         style={{ flex: 2 }}
-                        disabled={saving || !nuevoAnimal.numero_chapeta || !nuevoAnimal.peso_ingreso || !nuevoAnimal.nombre_propietario || !nuevoAnimal.especie || !nuevoAnimal.sexo || !nuevoAnimal.etapa || !nuevoAnimal.fecha_ingreso || isChapetaTaken}
+                        disabled={saving || !nuevoAnimal.numero_chapeta || (!nuevoAnimal.sin_seguimiento_peso && !nuevoAnimal.peso_ingreso) || !nuevoAnimal.nombre_propietario || !nuevoAnimal.especie || !nuevoAnimal.sexo || !nuevoAnimal.etapa || !nuevoAnimal.fecha_ingreso || isChapetaTaken}
                     >
                         {saving ? 'GUARDANDO...' : 'GUARDAR ANIMAL'}
                     </button>

@@ -7,7 +7,7 @@ import {
     XAxis, YAxis, Tooltip, ResponsiveContainer,
     CartesianGrid, BarChart, Bar
 } from 'recharts';
-import { Timer, TrendingUp, Activity, Scale, Home, MapPin, FileSpreadsheet, ShoppingCart, SlidersHorizontal, ArrowLeftRight, Leaf, CloudRain, Users, ListChecks, ChevronRight } from 'lucide-react';
+import { Timer, TrendingUp, Activity, Scale, Home, MapPin, FileSpreadsheet, ShoppingCart, SlidersHorizontal, ArrowLeftRight, Leaf, CloudRain, Users, ListChecks, ChevronRight, Baby } from 'lucide-react';
 import { LicenseBlockedBanner } from '../components/LicenseBlockedBanner';
 import { getLicenseBlockState } from '../utils/licenseUtils';
 import { format } from 'date-fns';
@@ -103,6 +103,15 @@ export default function Dashboard() {
         proximosVigentes: LoteDespachoEvaluado[];
         atrasadosPorConfirmar: LoteDespachoEvaluado[];
     }>({ proximosVigentes: [], atrasadosPorConfirmar: [] });
+    const [criaStats, setCriaStats] = useState({
+        vacasCria: 0,
+        novillasLevante: 0,
+        criasAlPie: 0,
+        criasMachos: 0,
+        criasHembras: 0,
+        nacimientosAno: 0,
+        destetesAno: 0,
+    });
 
     const handleOpenMuertes = () => {
         setMuertesModalVisible(true);
@@ -150,7 +159,7 @@ export default function Dashboard() {
                             const q = supabase
                                 .from('animales')
                                 .select(`
-                                    id, numero_chapeta, etapa, fecha_ingreso, peso_ingreso, peso_compra,
+                                    id, numero_chapeta, etapa, sexo, sin_seguimiento_peso, fecha_ingreso, peso_ingreso, peso_compra,
                                     fecha_ingreso_ceba, peso_ingreso_ceba, nombre_propietario, estado,
                                     id_potrerada, fecha_muerte, comprador_venta, fecha_venta, observaciones_venta,
                                     potreros ( nombre ),
@@ -165,6 +174,14 @@ export default function Dashboard() {
                                 .range(from, to);
                             return signal ? q.abortSignal(signal) : q;
                         }),
+                        { data: [], error: null }
+                    ),
+                    safePromise(
+                        supabase
+                            .from('registros_cria')
+                            .select('id, sexo, estado, fecha_nacimiento, fecha_destete')
+                            .eq('id_finca', fincaId)
+                            .or('is_deleted.is.null,is_deleted.eq.false'),
                         { data: [], error: null }
                     )
                 ]);
@@ -202,9 +219,10 @@ export default function Dashboard() {
                     }
                 }
 
-                const [lluviasRes, todosAnimalesRes] = await pDetalle;
+                const [lluviasRes, todosAnimalesRes, criasRes] = await pDetalle;
 
                 const lluvias = lluviasRes?.data || [];
+                const criasRows: any[] = criasRes?.data || [];
                 let todosAnimales: any[] = todosAnimalesRes?.data || [];
 
                 // Fallback directo a Dexie si no hay animales en respuesta (Modo Campo sin HTTP cache)
@@ -216,6 +234,8 @@ export default function Dashboard() {
                                 id: a.id,
                                 numero_chapeta: a.numero_chapeta,
                                 etapa: a.etapa,
+                                sexo: a.sexo,
+                                sin_seguimiento_peso: a.sin_seguimiento_peso,
                                 fecha_ingreso: a.fecha_ingreso,
                                 peso_ingreso: a.peso_ingreso,
                                 peso_compra: a.peso_compra,
@@ -290,6 +310,7 @@ export default function Dashboard() {
 
                 const hoyLocalIso = getLocalIsoDate();
                 animales.forEach((animal: any) => {
+                    if (animal.sin_seguimiento_peso) return;
                     if (animal.fecha_ingreso) {
                         const diffHoy = Math.max(0, calcularDiasEntreFechas(animal.fecha_ingreso, hoyLocalIso));
                         if (animal.etapa === 'levante') {
@@ -302,7 +323,7 @@ export default function Dashboard() {
                     }
                 });
 
-                // Recálculo local de métricas si resumen_finca está vacío o no vino
+                // Recálculo local de métricas si resumen_finca está vacío o no vino (excluye ganado sin seguimiento de peso)
                 let gmpSumTotal = 0;
                 let gmpCountTotal = 0;
                 let gmpSumLevante = 0;
@@ -311,8 +332,11 @@ export default function Dashboard() {
                 let gmpCountCeba = 0;
                 let pesoEntradaSum = 0;
                 let pesoEntradaCount = 0;
+                let animalesComercialesCount = 0;
 
                 animales.forEach((a: any) => {
+                    if (a.sin_seguimiento_peso) return;
+                    animalesComercialesCount++;
                     const ultP = ultPesajesMap.get(a.id);
                     const pesoBase = Number(a.peso_ingreso ?? a.peso_compra ?? 0);
                     const gmpIndiv = calcularGmpAcumulado(ultP?.peso, pesoBase, a.fecha_ingreso, ultP?.fecha);
@@ -341,13 +365,31 @@ export default function Dashboard() {
                     return isMuerto || isCarnicero;
                 }).length;
 
+                const vacasCriaCount = animales.filter((a: any) => (a.etapa || '').toLowerCase() === 'cria' && (a.sexo || '').toUpperCase() === 'H').length;
+                const novillasLevanteCount = animales.filter((a: any) => (a.etapa || '').toLowerCase() === 'levante' && (a.sexo || '').toUpperCase() === 'H' && Boolean(a.sin_seguimiento_peso)).length;
+                const criasAlPieList = criasRows.filter((c: any) => !c.estado || c.estado === 'al_pie');
+                const criasMachosCount = criasAlPieList.filter((c: any) => (c.sexo || '').toUpperCase() === 'M').length;
+                const criasHembrasCount = criasAlPieList.filter((c: any) => (c.sexo || '').toUpperCase() === 'H').length;
+                const nacimientosAnoCount = criasRows.filter((c: any) => String(c.fecha_nacimiento || '').startsWith(curYearStr)).length;
+                const destetesAnoCount = criasRows.filter((c: any) => c.estado === 'destetado' && String(c.fecha_destete || '').startsWith(curYearStr)).length;
+                setCriaStats({
+                    vacasCria: vacasCriaCount,
+                    novillasLevante: novillasLevanteCount,
+                    criasAlPie: criasAlPieList.length,
+                    criasMachos: criasMachosCount,
+                    criasHembras: criasHembrasCount,
+                    nacimientosAno: nacimientosAnoCount,
+                    destetesAno: destetesAnoCount,
+                });
+
                 const fallbackGmpTotal = gmpCountTotal > 0 ? gmpSumTotal / gmpCountTotal : 0;
                 const fallbackGmpLev = gmpCountLevante > 0 ? gmpSumLevante / gmpCountLevante : 0;
                 const fallbackGmpCeba = gmpCountCeba > 0 ? gmpSumCeba / gmpCountCeba : 0;
                 const fallbackPesoEntrada = pesoEntradaCount > 0 ? pesoEntradaSum / pesoEntradaCount : 360;
                 const areaAprov = finca?.area_aprovechable || 0;
                 const fallbackCarga = areaAprov > 0 ? animales.length / areaAprov : 0;
-                const fallbackCarneHa = areaAprov > 0 ? (animales.length * fallbackGmpTotal * 12) / areaAprov : 0;
+                const animalesParaCarneHa = animalesComercialesCount > 0 ? animalesComercialesCount : animales.length;
+                const fallbackCarneHa = areaAprov > 0 ? (animalesParaCarneHa * fallbackGmpTotal * 12) / areaAprov : 0;
 
                 const totalAnimalesFinal = animales.length > 0 ? animales.length : (resumen?.total_animales_activos != null ? Number(resumen.total_animales_activos) : 0);
                 const gmpLevFinal = gmpCountLevante > 0 ? fallbackGmpLev : (resumen?.gmp_promedio_levante != null ? parseFloat(resumen.gmp_promedio_levante) : 0);
@@ -357,7 +399,7 @@ export default function Dashboard() {
                 const cargaFinal = areaAprov > 0 ? fallbackCarga : (resumen?.carga_animal != null ? parseFloat(resumen.carga_animal) : 0);
                 const pesoEntradaFinal = pesoEntradaCount > 0 ? fallbackPesoEntrada : (resumen?.peso_promedio_entrada != null ? parseFloat(resumen.peso_promedio_entrada) : 360);
                 const pesoSalidaFinal = parseFloat(resumen?.peso_promedio_salida || 540);
-                const carneHaFinal = (areaAprov > 0) ? ((totalAnimalesFinal * gmpTotalFinal * 12) / areaAprov) : fallbackCarneHa;
+                const carneHaFinal = (areaAprov > 0) ? ((animalesParaCarneHa * gmpTotalFinal * 12) / areaAprov) : fallbackCarneHa;
 
                 setStats({
                     totalAnimales: totalAnimalesFinal,
@@ -440,6 +482,7 @@ export default function Dashboard() {
                 const c3 = Number(configKpi?.corte_peso_3) || 530;
 
                 animalesConPesajes.forEach((animal: any) => {
+                    if (animal.sin_seguimiento_peso) return;
                     const estRes = calcularPesoEstimadoHoy(animal, { fallbackGmp: fallbackPorEtapa });
                     const estimado = estRes.pesoEstimado;
 
@@ -486,7 +529,7 @@ export default function Dashboard() {
         }
         fetchDashboardData();
 
-        const tablasDashboard = new Set(['animales', 'registros_lluvia', 'resumen_finca', 'configuracion_kpi', 'fincas']);
+        const tablasDashboard = new Set(['animales', 'registros_cria', 'registros_lluvia', 'resumen_finca', 'configuracion_kpi', 'fincas']);
         let timerReval: ReturnType<typeof setTimeout> | null = null;
         const refrescarSilencioso = () => {
             if (cancelled) return;
@@ -523,14 +566,24 @@ export default function Dashboard() {
             { to: '/aforos', title: 'Aforos', desc: 'Medir forraje', variant: 'teal', Icon: Leaf },
         ];
 
+    const hasHatoCria = (
+        criaStats.vacasCria > 0 ||
+        criaStats.novillasLevante > 0 ||
+        criaStats.criasAlPie > 0 ||
+        criaStats.nacimientosAno > 0 ||
+        criaStats.destetesAno > 0 ||
+        (fincaInfo.proposito || '').toLowerCase().includes('cr')
+    );
+
     const secondaryFieldLinks = isObserverOnly
         ? [
-            { to: '/rotaciones', label: 'Rotaciones', Icon: ArrowLeftRight },
-            { to: '/mercado', label: 'Mercado', Icon: TrendingUp },
+            { to: '/rotaciones', label: 'Rotaciones', Icon: ArrowLeftRight, featured: false },
+            { to: '/mercado', label: 'Mercado', Icon: TrendingUp, featured: false },
         ]
         : [
-            { to: '/lluvias', label: 'Pluviometría', Icon: CloudRain },
-            { to: '/potreradas', label: 'Lotes', Icon: Users },
+            ...(hasHatoCria ? [{ to: '/inventario?tab=crias&action=nacimiento', label: 'Registrar Nacimiento (Cría)', Icon: Baby, featured: true }] : []),
+            { to: '/lluvias', label: 'Pluviometría', Icon: CloudRain, featured: false },
+            { to: '/potreradas', label: 'Lotes', Icon: Users, featured: false },
         ];
 
     return (
@@ -581,14 +634,14 @@ export default function Dashboard() {
                     ))}
                 </ul>
                 <ul className="dashboard-secondary-row" role="list">
-                    {secondaryFieldLinks.map(({ to, label, Icon }) => (
-                        <li key={to}>
-                            <Link to={to} className="dashboard-secondary-link">
+                    {secondaryFieldLinks.map(({ to, label, Icon, featured }) => (
+                        <li key={to} className={featured ? 'dashboard-secondary-item--full' : undefined}>
+                            <Link to={to} className={`dashboard-secondary-link${featured ? ' dashboard-secondary-link--featured' : ''}`}>
                                 <span className="dashboard-secondary-link-left">
                                     <Icon size={17} aria-hidden="true" />
                                     <span>{label}</span>
                                 </span>
-                                <ChevronRight size={16} aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                                <ChevronRight size={16} aria-hidden="true" style={{ color: featured ? 'var(--primary-light)' : 'var(--text-muted)', flexShrink: 0 }} />
                             </Link>
                         </li>
                     ))}
@@ -632,6 +685,11 @@ export default function Dashboard() {
                                 <div className="stat-value" style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--primary-light)' }}>
                                     {stats.totalAnimales} <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>Cabezas</span>
                                 </div>
+                                {criaStats.criasAlPie > 0 && (
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                        + {criaStats.criasAlPie} crías al pie
+                                    </div>
+                                )}
                             </button>
                             <button
                                 type="button"
@@ -744,6 +802,66 @@ export default function Dashboard() {
                             </div>
                         </div>
                     </div>
+
+                    {/* Resumen Hato de Cría (solo visible si la finca maneja cría o crías al pie) */}
+                    {hasHatoCria && (
+                        <div className="card" style={{ padding: '18px 22px', marginBottom: '24px', border: '1px solid var(--primary-soft-border)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>Hato de Cría y Reemplazo</h3>
+                                    <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Vientres numerados, novillas y terneros al pie sin seguimiento de báscula periódico</p>
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                    {!isObserverOnly && (
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate('/inventario?tab=crias&action=nacimiento')}
+                                            style={{ width: 'auto', minHeight: '42px', padding: '8px 14px', fontSize: '0.82rem' }}
+                                        >
+                                            + Registrar Nacimiento
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="btn-secondary"
+                                        onClick={() => navigate('/inventario?tab=crias')}
+                                        style={{ width: 'auto', minHeight: '42px', padding: '8px 14px', fontSize: '0.82rem' }}
+                                    >
+                                        Ver Crías al Pie
+                                    </button>
+                                </div>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
+                                <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--surface-subtle)' }}>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Vacas de Cría</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--primary-light)' }}>{criaStats.vacasCria}</div>
+                                </div>
+                                <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--surface-subtle)' }}>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Levante Hembras</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{criaStats.novillasLevante}</div>
+                                </div>
+                                <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--surface-subtle)' }}>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Crías al Pie</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--secondary)' }}>
+                                        {criaStats.criasAlPie}
+                                        {criaStats.criasAlPie > 0 && (
+                                            <span style={{ fontSize: '0.72rem', fontWeight: 500, color: 'var(--text-muted)', marginLeft: '6px' }}>
+                                                ({criaStats.criasMachos}M / {criaStats.criasHembras}H)
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                                <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--surface-subtle)' }}>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Nacimientos Año</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--success)' }}>{criaStats.nacimientosAno}</div>
+                                </div>
+                                <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--surface-subtle)' }}>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Destetes Año</div>
+                                    <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{criaStats.destetesAno}</div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Distribución por Rangos de Peso */}
                     <div style={{ marginBottom: '32px' }}>

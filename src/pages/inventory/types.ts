@@ -16,7 +16,8 @@ export interface Animal {
     tipo_macho?: string | null;
     caracteristica?: string | null;
     etapa: string;
-    peso_ingreso: number;
+    sin_seguimiento_peso?: boolean | null;
+    peso_ingreso: number | null;
     peso_compra?: number | null;
     fecha_ingreso: string;
     fecha_ingreso_ceba?: string | null;

@@ -167,6 +167,7 @@ function extraerTasasAnimal(a: any) {
 function calcularFallbackFinca(animales: any[]): Record<string, number> {
   const buckets: Record<string, number[]> = { ceba: [], levante: [], cria: [], all: [] };
   for (const a of animales) {
+    if (a.sin_seguimiento_peso) continue;
     const { gmpAcum, gmpUltimo } = extraerTasasAnimal(a);
     const tasa = gmpAcum !== null && gmpUltimo !== null ? 0.6 * gmpAcum + 0.4 * gmpUltimo : (gmpAcum ?? gmpUltimo);
     if (tasa === null || !Number.isFinite(tasa)) continue;
@@ -601,6 +602,55 @@ async function handleProcessQueue(adminClient: any, vapid: VapidConfig): Promise
             };
           }
         }
+      } else if (evt.event_type === "nacimiento") {
+        const criaIds: string[] = Array.isArray(evt.payload?.cria_ids) ? evt.payload.cria_ids : [];
+        if (criaIds.length > 0) {
+          const { data: nacimientos } = await adminClient
+            .from("registros_cria")
+            .select(`
+              id, sexo, fecha_nacimiento, caracteristica, is_deleted,
+              madre:animales!registros_cria_id_madre_fkey(numero_chapeta),
+              potrerada:potreradas!registros_cria_id_potrerada_fkey(nombre)
+            `)
+            .in("id", criaIds.slice(0, 500));
+
+          const validBirths = (nacimientos || []).filter((c: any) => c.is_deleted !== true);
+          if (validBirths.length > 0) {
+            const hoyCo = getBogotaDateStr(0);
+            const fechaEtiqueta = evt.event_date === hoyCo ? "" : ` (${formatDateShortEs(evt.event_date)})`;
+
+            if (validBirths.length === 1) {
+              const b = validBirths[0];
+              const sexoLabel = b.sexo === "M" ? "ternero (Macho)" : "ternera (Hembra)";
+              const madreNum = Array.isArray(b.madre) ? b.madre[0]?.numero_chapeta : b.madre?.numero_chapeta;
+              const loteNombre = Array.isArray(b.potrerada) ? b.potrerada[0]?.nombre : b.potrerada?.nombre;
+              const madreTxt = madreNum ? ` · Madre #${madreNum}` : "";
+              const loteTxt = loteNombre ? ` · ${loteNombre}` : "";
+
+              notif = {
+                title: `🐄 Nuevo nacimiento${fechaEtiqueta} · ${fincaName}`,
+                body: `Nació 1 ${sexoLabel}${madreTxt}${loteTxt}.`,
+                url: "/inventario?tab=crias",
+                tag: `nacimiento-${evt.id_finca}-${evt.event_date}`,
+                roles: ["administrador", "vaquero", "observador"],
+              };
+            } else {
+              const machos = validBirths.filter((c: any) => c.sexo === "M").length;
+              const hembras = validBirths.filter((c: any) => c.sexo === "H").length;
+              const partes: string[] = [];
+              if (machos > 0) partes.push(`${machos} ${machos === 1 ? "macho" : "machos"}`);
+              if (hembras > 0) partes.push(`${hembras} ${hembras === 1 ? "hembra" : "hembras"}`);
+
+              notif = {
+                title: `🐄 ${validBirths.length} nacimientos${fechaEtiqueta} · ${fincaName}`,
+                body: `${partes.join(" y ")} registrados al pie.`,
+                url: "/inventario?tab=crias",
+                tag: `nacimiento-${evt.id_finca}-${evt.event_date}`,
+                roles: ["administrador", "vaquero", "observador"],
+              };
+            }
+          }
+        }
       }
 
       if (notif) {
@@ -656,7 +706,7 @@ async function fetchAllActiveAnimalsForDigest(adminClient: any, fincaIds: string
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await adminClient
       .from("animales")
-      .select("id, id_finca, etapa, fecha_ingreso, peso_ingreso, peso_compra, fecha_ingreso_ceba, peso_ingreso_ceba, id_potrerada, registros_pesaje(peso, fecha, gdp_calculada, gmp_calculada, is_deleted)")
+      .select("id, id_finca, etapa, sin_seguimiento_peso, fecha_ingreso, peso_ingreso, peso_compra, fecha_ingreso_ceba, peso_ingreso_ceba, id_potrerada, registros_pesaje(peso, fecha, gdp_calculada, gmp_calculada, is_deleted)")
       .in("id_finca", fincaIds)
       .eq("estado", "activo")
       .or("is_deleted.is.null,is_deleted.eq.false")
@@ -838,8 +888,9 @@ async function handleDailyDigest(adminClient: any, vapid: VapidConfig): Promise<
       });
     }
 
-    // 2. Pesajes vencidos (> 90 días)
+    // 2. Pesajes vencidos (> 90 días) — excluir ganado sin seguimiento de peso
     const vencidosCount = fincaAnimals.filter((a: any) => {
+      if (a.sin_seguimiento_peso) return false;
       const regs = (a.registros_pesaje || []).filter((r: any) => r.is_deleted !== true);
       const refStr = regs.length > 0 ? regs[0].fecha : a.fecha_ingreso;
       if (!refStr) return false;
@@ -874,6 +925,7 @@ async function handleDailyDigest(adminClient: any, vapid: VapidConfig): Promise<
 
     for (const a of fincaAnimals) {
       if (!a.id_potrerada) continue;
+      if (a.sin_seguimiento_peso) continue;
       if ((a.etapa || "").toLowerCase() !== etapaObjetivo) continue;
       const { est, dias } = calcularPesoEstAnimal(a, hoyBogota, fallbackFinca);
       if (est <= 0) continue;

@@ -16,8 +16,11 @@ import {
   resolverDatosIngresoCeba,
   calcularResumenGmpVenta,
   esToroEntero,
+  esHembra,
   puedeMoverAnimalALote,
   resolverEtapaAlMoverALote,
+  calcularMetricasMapaPotreradas,
+  evaluarLotesParaDespacho,
 } from '../src/utils/ganancia';
 import { calculateWeighingHistoryChain } from '../src/utils/gananciaRecalculator';
 
@@ -213,32 +216,90 @@ test('calcularResumenGmpVenta excluye tramos cortos extremos por fecha de ceba d
   assert.ok(Math.abs(resumen.gmpTotalFinal - 11.0179) < 0.01);
 });
 
-test('Toros enteros pueden pasar a lotes de Cría conservando su etapa y datos de ceba', () => {
+test('Toros enteros y hembras de levante pueden pasar a lotes de Cría', () => {
   const toroCeba = { sexo: 'M', tipo_macho: 'toro', etapa: 'ceba' };
   const novilloCeba = { sexo: 'M', tipo_macho: 'novillo', etapa: 'ceba' };
+  const novilloLevante = { sexo: 'M', tipo_macho: 'novillo', etapa: 'levante' };
   const hembraLevante = { sexo: 'H', tipo_macho: null, etapa: 'levante' };
+  const hembraCeba = { sexo: 'H', tipo_macho: null, etapa: 'ceba' };
 
   assert.equal(esToroEntero(toroCeba), true);
   assert.equal(esToroEntero(novilloCeba), false);
   assert.equal(esToroEntero(hembraLevante), false);
+  assert.equal(esHembra(hembraLevante), true);
 
-  // Toro en ceba puede moverse a Cría, pero no a Levante; novillo/hembra no pueden bajar a Cría
+  // Toro en ceba y hembra en levante pueden moverse a Cría; novillos o hembras en ceba no
   assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'cria'), true);
   assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'cría'), true);
   assert.equal(puedeMoverAnimalALote(toroCeba, 'ceba', 'levante'), false);
   assert.equal(puedeMoverAnimalALote(novilloCeba, 'ceba', 'cria'), false);
-  assert.equal(puedeMoverAnimalALote(hembraLevante, 'levante', 'cria'), false);
+  assert.equal(puedeMoverAnimalALote(novilloLevante, 'levante', 'cria'), false);
+  assert.equal(puedeMoverAnimalALote(hembraLevante, 'levante', 'cria'), true);
+  assert.equal(puedeMoverAnimalALote(hembraCeba, 'ceba', 'cria'), false);
 
   // Al mover un toro a Cría conserva su etapa previa (ceba/levante) y no borra fecha/peso de ceba
-  const etapaDestino = resolverEtapaAlMoverALote(toroCeba, 'cria');
-  assert.equal(etapaDestino, 'ceba');
+  const etapaDestinoToro = resolverEtapaAlMoverALote(toroCeba, 'cria');
+  assert.equal(etapaDestinoToro, 'ceba');
   const patch = resolverDatosIngresoCeba({
     etapaActual: 'ceba',
-    etapaDestino,
+    etapaDestino: etapaDestinoToro,
     fechaIngreso: '2025-03-12',
     pesoIngreso: 227,
     fechaIngresoCebaActual: '2026-06-10',
     pesoIngresoCebaActual: 428,
   });
   assert.deepEqual(patch, {});
+
+  // Al mover una hembra de Levante a Cría sí transiciona a etapa cria
+  assert.equal(resolverEtapaAlMoverALote(hembraLevante, 'cria'), 'cria');
+});
+
+test('Ganado sin seguimiento de peso conserva conteo en mapa pero no contamina promedios ni despachos', () => {
+  const metricas = calcularMetricasMapaPotreradas([
+    {
+      id: 'vaca-1',
+      id_potrerada: 'lote-cria',
+      nombre_propietario: 'JG',
+      etapa: 'cria',
+      sexo: 'H',
+      sin_seguimiento_peso: true,
+      fecha_ingreso: '2024-01-10',
+      peso_ingreso: null,
+      registros_pesaje: [],
+    },
+    {
+      id: 'vaca-2',
+      id_potrerada: 'lote-cria',
+      nombre_propietario: 'JG',
+      etapa: 'cria',
+      sexo: 'H',
+      sin_seguimiento_peso: true,
+      fecha_ingreso: '2024-01-10',
+      peso_ingreso: null,
+      registros_pesaje: [],
+    },
+  ], '2026-12-17');
+
+  const loteCria = metricas.get('lote-cria');
+  assert.ok(loteCria);
+  assert.equal(loteCria.total_animales, 2);
+  assert.equal(loteCria.peso_promedio, 0);
+  assert.equal(loteCria.dias_sin_pesar, 0);
+
+  const despachos = evaluarLotesParaDespacho([
+    {
+      id: 'novilla-1',
+      id_potrerada: 'lote-lev-h',
+      potreradaNombre: 'Levante Hembras JG',
+      etapa: 'levante',
+      sin_seguimiento_peso: true,
+      fecha_ingreso: '2025-01-10',
+      peso_ingreso: null,
+      estado: 'activo',
+      registros_pesaje: [],
+    },
+  ], 380, 'levante_preceba', '2026-12-17');
+
+  assert.equal(despachos.proximosVigentes.length, 0);
+  assert.equal(despachos.atrasadosPorConfirmar.length, 0);
 });

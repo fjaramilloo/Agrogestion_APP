@@ -77,7 +77,7 @@ TABLAS DISPONIBLES EN LA BASE DE DATOS:
    - Columnas: id, id_finca, nombre
 
 8. animales (Inventario bovino y bufalino):
-   - Columnas: id, id_finca, numero_chapeta, nombre_propietario, especie ('Bovino', 'Bufalino'), sexo ('Macho', 'Hembra'), etapa ('Levante', 'Ceba', 'Cría', 'Vaca Parida', etc.), fecha_ingreso, peso_ingreso, peso_compra, proveedor_compra, id_potrero_actual, id_potrerada, estado ('activo', 'vendido', 'descarte', 'muerto' - SIEMPRE minúsculas), fecha_muerte, fecha_venta, peso_venta, precio_venta, comprador_venta, observaciones_venta, fecha_ingreso_ceba, peso_ingreso_ceba, ok_ceba, es_emergencia, tipo_macho, fecha_castracion, is_deleted (boolean)
+   - Columnas: id, id_finca, numero_chapeta, nombre_propietario, especie ('Bovino', 'Bufalino'), sexo ('Macho', 'Hembra'), etapa ('Levante', 'Ceba', 'Cría', 'Vaca Parida', etc.), fecha_ingreso, peso_ingreso, peso_compra, sin_seguimiento_peso (boolean: true para vacas/novillas sin control de peso periódico), proveedor_compra, id_potrero_actual, id_potrerada, estado ('activo', 'vendido', 'descarte', 'muerto' - SIEMPRE minúsculas), fecha_muerte, fecha_venta, peso_venta, precio_venta, comprador_venta, observaciones_venta, fecha_ingreso_ceba, peso_ingreso_ceba, ok_ceba, es_emergencia, tipo_macho, fecha_castracion, caracteristica, is_deleted (boolean)
    - REGLA: Filtrar SIEMPRE 'is_deleted = false'. Si se consulta el ganado actual en finca, usar también 'estado = ''activo'''.
 
 9. registros_pesaje (Historial de pesajes de los animales):
@@ -96,9 +96,9 @@ TABLAS DISPONIBLES EN LA BASE DE DATOS:
 10. fincas (Datos de la finca):
     - Columnas: id, nombre, ubicacion, municipio, area_total, area_aprovechable, proposito
 
-11. registros_cria (Nacimientos y crías en la finca):
-    - Columnas: id, id_finca, id_madre, fecha_nacimiento, sexo, numero_unico
-    - Join: registros_cria.id_madre = animales.id
+11. registros_cria (Nacimientos y crías al pie en la finca):
+    - Columnas: id, id_finca, id_madre, id_potrerada, fecha_nacimiento, sexo ('M'|'H'), numero_unico (chapeta al destetar, null mientras está al pie), estado ('al_pie'|'destetado'|'muerto'|'vendido'), fecha_destete, peso_destete, id_animal_destetado, caracteristica, observaciones, is_deleted
+    - Join: registros_cria.id_madre = animales.id (madre) / registros_cria.id_animal_destetado = animales.id (cría destetada)
 
 12. proveedores (Proveedores de compra de ganado):
     - Columnas: id, id_finca, nombre

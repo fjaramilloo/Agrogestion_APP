@@ -18,7 +18,7 @@ export interface ActiveHerdAnimal {
     numero_chapeta: string;
     nombre_propietario: string;
     peso_ingreso: number;
-    peso_compra?: number;
+    peso_compra?: number | null;
     fecha_ingreso: string;
     etapa: string;
     caracteristica?: string | null;

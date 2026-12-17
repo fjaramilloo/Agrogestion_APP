@@ -116,6 +116,7 @@ export default function NotificationCenter() {
                         id,
                         numero_chapeta,
                         etapa,
+                        sin_seguimiento_peso,
                         fecha_ingreso,
                         peso_ingreso,
                         peso_compra,
@@ -179,8 +180,9 @@ export default function NotificationCenter() {
                 const fName = fincaNamesMap.get(fid) || 'Finca';
                 const fincaAnimals = animals?.filter(a => a.id_finca === fid) || [];
 
-                // A. Pesajes Vencidos (> 90 días)
+                // A. Pesajes Vencidos (> 90 días) — excluir ganado sin seguimiento de peso (cría / vientres)
                 const vencidos = fincaAnimals.filter((a: any) => {
+                    if (a.sin_seguimiento_peso) return false;
                     const registros = normalizarPesajesDesc(a.registros_pesaje);
                     const ultimaFecha = registros.length > 0 ? registros[0].fecha : a.fecha_ingreso;
                     return calcularDiasEntreFechas(ultimaFecha, hoyStr) > 90;
@@ -280,6 +282,48 @@ export default function NotificationCenter() {
                     });
                 }
             });
+
+            // 1.5 Nacimientos recientes (últimas 48 horas)
+            const hace48hIso = format(new Date(hoy.getTime() - 2 * 86_400_000), 'yyyy-MM-dd');
+            const { data: nacimientosRecientes } = await supabase
+                .from('registros_cria')
+                .select('id, id_finca, sexo, fecha_nacimiento, madre:animales!registros_cria_id_madre_fkey(numero_chapeta)')
+                .in('id_finca', fincaIds)
+                .eq('estado', 'al_pie')
+                .gte('fecha_nacimiento', hace48hIso)
+                .or('is_deleted.is.null,is_deleted.eq.false')
+                .order('fecha_nacimiento', { ascending: false });
+
+            if (nacimientosRecientes && nacimientosRecientes.length > 0) {
+                const porFinca = new Map<string, any[]>();
+                for (const c of nacimientosRecientes) {
+                    const arr = porFinca.get(c.id_finca) || [];
+                    arr.push(c);
+                    porFinca.set(c.id_finca, arr);
+                }
+                porFinca.forEach((lista, fid) => {
+                    const fName = fincaNamesMap.get(fid) || 'Finca';
+                    const machos = lista.filter(c => c.sexo === 'M').length;
+                    const hembras = lista.filter(c => c.sexo === 'H').length;
+                    const detalle = lista.length === 1
+                        ? `Nació 1 ${lista[0].sexo === 'M' ? 'macho' : 'hembra'}${lista[0].madre?.numero_chapeta ? ` (Madre #${lista[0].madre.numero_chapeta})` : ''}.`
+                        : `${lista.length} nacimientos recientes (${machos}M / ${hembras}H).`;
+
+                    newNotifications.push({
+                        id: `nacimientos-recientes-${fid}-${hoyStr}`,
+                        title: lista.length === 1 ? 'Nuevo Nacimiento' : 'Nacimientos Recientes',
+                        description: detalle,
+                        time: format(hoy, 'HH:mm'),
+                        type: 'success',
+                        read: false,
+                        roles: ['administrador', 'vaquero', 'observador'],
+                        target: '/inventario',
+                        targetState: { activeTab: 'crias' },
+                        fincaId: fid,
+                        fincaNombre: fName
+                    });
+                });
+            }
 
             // 2. Alerta de Cambio de Potrero (Multi-finca)
             const { data: movimientosActivos } = await supabase

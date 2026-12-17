@@ -66,7 +66,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           const q = supabase
             .from('animales')
             .select(`
-              id, numero_chapeta, nombre_propietario, peso_ingreso, peso_compra, fecha_ingreso,
+              id, numero_chapeta, nombre_propietario, sin_seguimiento_peso, peso_ingreso, peso_compra, fecha_ingreso,
               fecha_ingreso_ceba, peso_ingreso_ceba, etapa, id_potrero_actual,
               potreros ( nombre, id_rotacion, rotaciones ( nombre ) ),
               registros_pesaje ( peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted )
@@ -108,14 +108,16 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
           marcasSet.add(marca);
 
           const pesoBaseFinca = a.peso_ingreso ?? a.peso_compra;
-          const estRes = calcularPesoEstimadoHoy(
-            { ...a, registros_pesaje: registros },
-            { fallbackGmp: fallbackPorEtapa }
-          );
+          const estRes = a.sin_seguimiento_peso
+            ? { pesoActual: 0, pesoEstimado: 0, fechaRef: a.fecha_ingreso }
+            : calcularPesoEstimadoHoy(
+                { ...a, registros_pesaje: registros },
+                { fallbackGmp: fallbackPorEtapa }
+              );
 
           // GMP Total del animal: Acumulado desde ingreso a la finca (peso_ingreso)
           let gmpTotalAnimal: number | null = null;
-          if (ultimoP && esPesajePosteriorAIngreso(ultimoP.fecha, a.fecha_ingreso)) {
+          if (!a.sin_seguimiento_peso && ultimoP && esPesajePosteriorAIngreso(ultimoP.fecha, a.fecha_ingreso)) {
               const fechaIngresoEtapa = a.fecha_ingreso;
               const pesoIngresoEtapa = pesoBaseFinca;
 
@@ -169,6 +171,7 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
         const allMarcas = Array.from(marcasSet).sort();
 
         let granTotalGanado = 0;
+        let granTotalConPeso = 0;
         let granTotalPesoReal = 0;
         let granTotalPesoEst = 0;
         let granGmpSum = 0;
@@ -179,14 +182,18 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                 const pData = group[rotName][potName];
                 let sumPesoReal = 0;
                 let sumPesoE = 0;
+                let countConPeso = 0;
                 const dates: Date[] = [];
 
                 pData.animales.forEach((anim: any) => {
-                    sumPesoReal += Number(anim.ultimo_peso);
-                    sumPesoE += Number(anim.peso_estimado_hoy);
-                    if (anim.fecha_ultimo_pesaje) {
-                        const refDate = new Date(String(anim.fecha_ultimo_pesaje).split('T')[0] + 'T12:00:00');
-                        if (!isNaN(refDate.getTime())) dates.push(refDate);
+                    if (!anim.sin_seguimiento_peso && Number(anim.ultimo_peso) > 0) {
+                        sumPesoReal += Number(anim.ultimo_peso);
+                        sumPesoE += Number(anim.peso_estimado_hoy);
+                        countConPeso++;
+                        if (anim.fecha_ultimo_pesaje) {
+                            const refDate = new Date(String(anim.fecha_ultimo_pesaje).split('T')[0] + 'T12:00:00');
+                            if (!isNaN(refDate.getTime())) dates.push(refDate);
+                        }
                     }
                 });
 
@@ -205,10 +212,11 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
                 row['Total Ganado'] = count;
                 row['GMP Total'] = gmpProm !== null ? Number(gmpProm.toFixed(1)) : null;
                 row['Último Pesaje'] = maxDate ? format(maxDate, 'dd/MM/yyyy') : 'N/A';
-                row['Peso Promedio'] = count > 0 ? Number((sumPesoReal / count).toFixed(1)) : 0;
-                row['Peso Estimado Hoy'] = count > 0 ? Number((sumPesoE / count).toFixed(1)) : 0;
+                row['Peso Promedio'] = countConPeso > 0 ? Number((sumPesoReal / countConPeso).toFixed(1)) : 0;
+                row['Peso Estimado Hoy'] = countConPeso > 0 ? Number((sumPesoE / countConPeso).toFixed(1)) : 0;
 
                 granTotalGanado += count;
+                granTotalConPeso += countConPeso;
                 granTotalPesoReal += sumPesoReal;
                 granTotalPesoEst += sumPesoE;
                 granGmpSum += pData.gmpSum;
@@ -231,8 +239,8 @@ export default function ReporteInventarioExcel({ onClose }: Props) {
             const granGmpProm = granGmpCount > 0 ? (granGmpSum / granGmpCount) : null;
             totalRow['GMP Total'] = granGmpProm !== null ? Number(granGmpProm.toFixed(1)) : null;
             totalRow['Último Pesaje'] = '';
-            totalRow['Peso Promedio'] = granTotalGanado > 0 ? Number((granTotalPesoReal / granTotalGanado).toFixed(1)) : 0;
-            totalRow['Peso Estimado Hoy'] = granTotalGanado > 0 ? Number((granTotalPesoEst / granTotalGanado).toFixed(1)) : 0;
+            totalRow['Peso Promedio'] = granTotalConPeso > 0 ? Number((granTotalPesoReal / granTotalConPeso).toFixed(1)) : 0;
+            totalRow['Peso Estimado Hoy'] = granTotalConPeso > 0 ? Number((granTotalPesoEst / granTotalConPeso).toFixed(1)) : 0;
             rowsOutput.push(totalRow);
         }
 

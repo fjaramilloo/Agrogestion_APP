@@ -89,7 +89,7 @@ export default function Potreradas() {
                         const q = supabase.from('animales').select(`
                             id, numero_chapeta, nombre_propietario, id_potrerada,
                             peso_ingreso, peso_compra, fecha_ingreso, etapa, estado,
-                            sexo, tipo_macho,
+                            sexo, tipo_macho, sin_seguimiento_peso,
                             fecha_ingreso_ceba, peso_ingreso_ceba,
                             potreradas:potreradas!animales_id_potrerada_fkey ( nombre ),
                             registros_pesaje ( peso, fecha, etapa, gdp_calculada, gmp_calculada, is_deleted )
@@ -194,6 +194,7 @@ export default function Potreradas() {
                     etapa: a.etapa,
                     sexo: a.sexo,
                     tipo_macho: a.tipo_macho,
+                    sin_seguimiento_peso: Boolean(a.sin_seguimiento_peso),
                     peso_ingreso: a.peso_ingreso,
                     peso_compra: a.peso_compra,
                     fecha_ingreso: a.fecha_ingreso,
@@ -239,18 +240,22 @@ export default function Potreradas() {
                     const pesoBase = a.peso_ingreso ?? a.peso_compra ?? 0;
                     const tienePesajePosterior = Boolean(lastP && esPesajePosteriorAIngreso(lastP.fecha, a.fecha_ingreso));
 
-                    const estRes = calcularPesoEstimadoHoy(
-                        { ...a, registros_pesaje: registros },
-                        { fallbackGmp: fallbackPorEtapa }
-                    );
+                    if (!a.sin_seguimiento_peso) {
+                        const estRes = calcularPesoEstimadoHoy(
+                            { ...a, registros_pesaje: registros },
+                            { fallbackGmp: fallbackPorEtapa }
+                        );
 
-                    totalPeso += estRes.pesoActual;
-                    totalPesoEstimado += estRes.pesoEstimado;
-                    validWeightCount++;
-                    totalDiasPesaje += estRes.diasSinPesar;
-                    validDateCount++;
+                        if (estRes.pesoActual > 0) {
+                            totalPeso += estRes.pesoActual;
+                            totalPesoEstimado += estRes.pesoEstimado;
+                            validWeightCount++;
+                            totalDiasPesaje += estRes.diasSinPesar;
+                            validDateCount++;
+                        }
+                    }
 
-                    if (tienePesajePosterior && lastP) {
+                    if (!a.sin_seguimiento_peso && tienePesajePosterior && lastP) {
                         const gmpLast = calcularGmpUltimoPeriodo(lastP, a.fecha_ingreso, pesoBase, penultimoP);
                         if (gmpLast !== null) {
                             totalGmpLast += Number(gmpLast);

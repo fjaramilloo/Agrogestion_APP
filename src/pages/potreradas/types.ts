@@ -43,6 +43,7 @@ export interface AnimalPotrero {
     etapa?: string;
     sexo?: string | null;
     tipo_macho?: string | null;
+    sin_seguimiento_peso?: boolean | null;
     fechaUltimoPesaje?: string | null;
 }
 
