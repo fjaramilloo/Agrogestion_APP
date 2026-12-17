@@ -121,9 +121,17 @@ export default function CriasAlPieSection({
     }, [autoOpenNacimiento, canWrite, isBloqueado, onAutoOpenHandled, onShowUpsell]);
 
     const potreradasLevante = useMemo(
-        () => potreradasDisponibles.filter(p => (p.etapa || '').toLowerCase() === 'levante'),
+        () => potreradasDisponibles.filter(p => (p.etapa || '').trim().toLowerCase() === 'levante'),
         [potreradasDisponibles]
     );
+
+    const potreradasFiltroCria = useMemo(() => {
+        const idsEnCrias = new Set(crias.map(c => c.id_potrerada).filter(Boolean));
+        return potreradasDisponibles.filter(p => {
+            const etapa = (p.etapa || '').trim().toLowerCase();
+            return etapa === 'cria' || etapa === 'cría' || idsEnCrias.has(p.id);
+        });
+    }, [potreradasDisponibles, crias]);
 
     // Validar chapeta única al destetar
     useEffect(() => {
@@ -376,8 +384,8 @@ export default function CriasAlPieSection({
                     </div>
                     <div className="inventory-filter-field">
                         <select aria-label="Filtrar por lote" value={filterPotrerada} onChange={e => setFilterPotrerada(e.target.value)} style={{ marginBottom: 0 }}>
-                            <option value="">-- Todos los Lotes --</option>
-                            {potreradasDisponibles.map(p => (
+                            <option value="">-- Todos los Lotes de Cría --</option>
+                            {potreradasFiltroCria.map(p => (
                                 <option key={p.id} value={p.id}>{p.nombre}</option>
                             ))}
                         </select>

@@ -40,7 +40,10 @@ export default function RegistrarNacimientoModal({
     const [mostrarOpcionales, setMostrarOpcionales] = useState(false);
 
     const potreradasCria = useMemo(
-        () => potreradasDisponibles.filter(p => (p.etapa || '').toLowerCase() === 'cria'),
+        () => potreradasDisponibles.filter(p => {
+            const etapa = (p.etapa || '').trim().toLowerCase();
+            return etapa === 'cria' || etapa === 'cría';
+        }),
         [potreradasDisponibles]
     );
 
@@ -259,7 +262,9 @@ export default function RegistrarNacimientoModal({
                                             onClick={() => {
                                                 setMadreId(m.id);
                                                 setCantidad('1');
-                                                if (m.id_potrerada) setPotreradaId(m.id_potrerada);
+                                                if (m.id_potrerada && potreradasCria.some(c => c.id === m.id_potrerada)) {
+                                                    setPotreradaId(m.id_potrerada);
+                                                }
                                             }}
                                         >
                                             <strong>#{m.numero_chapeta}</strong>
@@ -293,10 +298,15 @@ export default function RegistrarNacimientoModal({
                         <label htmlFor="cria-quick-lote">Lote de Cría</label>
                         <select id="cria-quick-lote" value={potreradaId} onChange={e => setPotreradaId(e.target.value)}>
                             <option value="">-- Sin lote --</option>
-                            {potreradasDisponibles.map(p => (
+                            {potreradasCria.map(p => (
                                 <option key={p.id} value={p.id}>{p.nombre}</option>
                             ))}
                         </select>
+                        {potreradasCria.length === 0 && (
+                            <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                                No hay lotes de Cría creados; créalo en Lotes con etapa Cría.
+                            </span>
+                        )}
                     </div>
                 </div>
 
