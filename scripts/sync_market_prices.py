@@ -116,21 +116,21 @@ def fetch_existing_keys(conn) -> tuple[set, dict]:
 # ---------------------------------------------------------------------------
 def scrape_central_ganadera(browser) -> list[tuple]:
     rows = []
-    # A. Serie JSON oficial de Macho Cebado (MG)
+    # A. Serie JSON oficial de Macho Cebado (MG) usando cliente HTTP de Playwright (sin problemas SSL en macOS/Linux)
     try:
+        ctx = browser.new_context()
         url = "https://centralganadera.com/resumen2/precios_datos.php?modo=serie&tipo=BOVINOS&sexo=MACHO&clasif=COMERCIAL"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        # Tomar las últimas 2 reuniones publicadas
-        items = payload if isinstance(payload, list) else payload.get("datos", payload.get("data", []))
-        for item in items[-2:]:
-            prom = parse_cop(str(item.get("prom") or item.get("promedio") or 0))
-            t_str = str(item.get("time") or item.get("fecha") or "")
-            if valid_price(prom) and re.match(r"^\d{4}-\d{2}-\d{2}$", t_str):
-                # En Central Ganadera `time` es el lunes previo a la publicación de la semana siguiente (+8 días = martes de la feria)
-                pub_date = (date.fromisoformat(t_str) + timedelta(days=8)).isoformat()
-                rows.append((pub_date, "medellin", "Central Ganadera", "MG", prom))
+        resp = ctx.request.get(url, timeout=20000)
+        if resp.ok:
+            payload = resp.json()
+            items = payload if isinstance(payload, list) else payload.get("datos", payload.get("data", []))
+            for item in items[-2:]:
+                prom = parse_cop(str(item.get("prom") or item.get("promedio") or 0))
+                t_str = str(item.get("time") or item.get("fecha") or "")
+                if valid_price(prom) and re.match(r"^\d{4}-\d{2}-\d{2}$", t_str):
+                    pub_date = (date.fromisoformat(t_str) + timedelta(days=8)).isoformat()
+                    rows.append((pub_date, "medellin", "Central Ganadera", "MG", prom))
+        ctx.close()
     except Exception as exc:
         print(f"⚠️  [Central Ganadera MG] Error: {exc}")
 
@@ -315,9 +315,9 @@ def scrape_sugaberrio(browser) -> list[tuple]:
                     page.wait_for_timeout(1000)
 
             table_rows = page.evaluate(
-                """() => Array.from(document.querySelectorAll('table tbody tr')).map(tr =>
-                    Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim())
-                )"""
+                """() => Array.from(document.querySelectorAll('table tbody tr'))
+                    .filter(tr => tr.offsetParent !== null)
+                    .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.trim()))"""
             )
             for cells in table_rows:
                 if len(cells) < 4:
@@ -409,14 +409,14 @@ def scrape_suganar_chigorodo(browser) -> list[tuple]:
             file_els = page.locator("[data-id]").evaluate_all(
                 "els => els.map(e => ({ id: e.getAttribute('data-id'), text: e.innerText.trim() })).filter(x => x.id && x.text.toLowerCase().includes('.pdf'))"
             )
-            # Descargar los 3 PDFs más recientes de la carpeta
+            # Descargar los 3 PDFs más recientes de la carpeta usando Playwright HTTP (sin error SSL en macOS)
             for fe in file_els[:3]:
                 dl_url = f"https://drive.google.com/uc?export=download&id={fe['id']}"
-                req = urllib.request.Request(dl_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(req, timeout=25) as resp:
-                    pdf_bytes = resp.read()
-                if pdf_bytes.startswith(b"%PDF"):
-                    rows.extend(parse_suganar_pdf_bytes(pdf_bytes))
+                resp = page.request.get(dl_url, timeout=25000)
+                if resp.ok:
+                    pdf_bytes = resp.body()
+                    if pdf_bytes.startswith(b"%PDF"):
+                        rows.extend(parse_suganar_pdf_bytes(pdf_bytes))
         page.close()
     except Exception as exc:
         print(f"⚠️  [Suganar Chigorodó] Error: {exc}")
