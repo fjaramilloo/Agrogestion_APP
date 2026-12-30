@@ -14,7 +14,7 @@ const FAQ_SCHEMA = {
       name: '¿De verdad funciona sin internet en la finca?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Sí. AgroGestión es una PWA (Progressive Web App) que opera 100% sin señal celular. Pesajes, registros de lluvia y rotaciones se guardan localmente y se sincronizan con la nube en cuanto hay conexión. Funciona en el tubo del corral o en el potrero más alejado sin depender de señal.',
+        text: 'Sí. AgroGestión es una PWA (Progressive Web App) diseñada para el corral: pesajes, registro de compras, lluvias, aforos y movimientos de potrero se guardan localmente en el dispositivo sin señal celular y se sincronizan con la nube al reconectar. Solo las consultas a AgroBot IA y el módulo de precios de mercado requieren conexión.',
       },
     },
     {
@@ -22,7 +22,7 @@ const FAQ_SCHEMA = {
       name: '¿Qué es el semáforo GDP y cómo me ayuda a ganar dinero?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'El semáforo de Ganancia Diaria de Peso (GDP en kg/día) muestra en color verde, amarillo o rojo si cada animal está rindiendo, estancado o perdiendo peso entre pesajes. Identifica qué animales están consumiendo pastura sin generar rentabilidad para tomar decisiones de descarte a tiempo.',
+        text: 'El semáforo de Ganancia Diaria de Peso (GDP en kg/día) muestra en color verde, amarillo o rojo si cada animal está cumpliendo su meta, estancado o perdiendo peso frente a su punto de equilibrio mensual. Identifica qué novillos están consumiendo pasto a pérdida para tomar decisiones de descarte a tiempo.',
       },
     },
     {
@@ -30,7 +30,7 @@ const FAQ_SCHEMA = {
       name: '¿Qué pasa si el mayordomo o el vaquero cambian de trabajo?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Con AgroGestión, la información de la finca NO se va con la persona. Cada pesaje, rotación de potrero y milímetro de lluvia queda registrado en la nube, protegido y accesible desde cualquier dispositivo.',
+        text: 'Con AgroGestión, la información de la finca NO se va con la persona. Cada pesaje, rotación de potrero, compra, venta y milímetro de lluvia queda respaldado en la nube, protegido y accesible desde cualquier dispositivo.',
       },
     },
     {
@@ -38,7 +38,7 @@ const FAQ_SCHEMA = {
       name: '¿De dónde obtienen los precios de las subastas ganaderas?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Los precios se obtienen de las principales subastas de Colombia en tiempo real: Sugaberrío, Subastar, Suganar y Central Ganadera. Puede consultar precios por categoría y región para saber cuánto vale su inventario en pie hoy.',
+        text: 'Consolidamos boletines y precios de referencia actualizados periódicamente de las principales plazas y subastas de Colombia: Sugaberrío, Subastar, Suganar y Central Ganadera, por categoría y región, para que tenga una referencia clara del valor de su inventario en pie.',
       },
     },
     {
@@ -59,21 +59,22 @@ const APP_SCHEMA = {
   applicationCategory: 'BusinessApplication',
   operatingSystem: 'Android, iOS, Windows, macOS',
   url: 'https://www.appagrogestion.com',
-  description: 'Software ganadero para Colombia. Control de inventario bovino, pesaje con ganancia diaria de peso (GDP), rotación de potreros con mapas satelitales KMZ/KML, aforos de pasturas, precios de subastas en tiempo real (Sugaberrío, Subastar, Suganar, Central Ganadera) y pluviometría. Funciona 100% sin internet.',
+  description: 'Software ganadero para Colombia especializado en ceba, levante y ganado en participación. Control de inventario bovino, pesaje offline con ganancia diaria de peso (GDP), rotación de potreros con mapas satelitales KMZ/KML, aforos de pasturas, liquidación con mermas, referencias de subastas (Sugaberrío, Subastar, Suganar, Central Ganadera) y pluviometría.',
   offers: [
-    { '@type': 'Offer', name: 'Plan Demo', price: '0', priceCurrency: 'COP', description: 'Gratis hasta 40 animales' },
-    { '@type': 'Offer', name: 'Plan Finca', price: '80000', priceCurrency: 'COP', description: 'Hasta 500 animales, desde $80.000/mes' },
+    { '@type': 'Offer', name: 'Plan Demo', price: '0', priceCurrency: 'COP', description: 'Gratis hasta 40 animales activos' },
+    { '@type': 'Offer', name: 'Plan Finca', price: '80000', priceCurrency: 'COP', description: 'Hasta 500 animales activos, desde $80.000/mes' },
     { '@type': 'Offer', name: 'Plan Hacienda', price: '180000', priceCurrency: 'COP', description: 'Animales ilimitados, desde $180.000/mes' },
   ],
   featureList: [
-    'Control de inventario bovino y trazabilidad individual por chapeta',
-    'Pesaje bovino con semáforo GDP offline',
+    'Control de inventario bovino, crías al pie y trazabilidad individual por chapeta',
+    'Pesaje bovino offline con semáforo GDP y punto de equilibrio',
     'Rotación de potreros con mapa satelital KMZ/KML',
     'Aforos de pasturas y cálculo de UGG/ha',
-    'Precios de subastas Sugaberrío, Subastar, Suganar, Central Ganadera',
-    'Pluviómetro y diagnóstico agroclimático',
-    'Exportación a Excel y CSV',
-    'PWA instalable en Android e iOS',
+    'Compras con cálculo de merma y liquidación de ventas en participación con actas PDF',
+    'Precios de referencia de Sugaberrío, Subastar, Suganar y Central Ganadera',
+    'Pluviómetro multi-estación y diagnóstico agroclimático IA',
+    'Exportación de datos a Excel y CSV',
+    'PWA instalable en Android, iOS y escritorio',
   ],
   inLanguage: 'es-CO',
   availableCountry: 'CO',
@@ -120,31 +121,32 @@ const planes = [
     caracteristicas: [
       'Hasta 40 animales activos',
       '1 finca autorizada',
-      'Carga de plano KMZ/KML (Vista previa de potreros y areas)',
-      'Precios de mercado (Nivel Nacional)',
-      'Pesaje y control de pastoreo',
-      'Reportes zootecnicos basicos',
+      'Carga de plano KMZ/KML (Vista previa de potreros y áreas)',
+      'Precios de referencia (Nivel Nacional)',
+      'Pesaje offline y control de pastoreo',
+      'Reportes zootécnicos básicos',
     ],
   },
   {
     id: 'finca',
     nombre: 'Plan Finca',
-    badge: 'Mas Popular',
+    badge: 'Más Popular',
     limite: 'Hasta 500 animales',
     color: '#38bdf8',
     border: 'rgba(56, 189, 248, 0.4)',
     bg: 'rgba(56, 189, 248, 0.08)',
     popular: true,
     caracteristicas: [
-      'Acceso a AgroBot (IA Mentora)',
+      'Acceso a AgroBot (IA Zootécnica con conexión)',
       'Hasta 500 animales activos',
-      'Plano interactivo con Lotes, Pesos promedio y Dias de ocupacion',
-      'Traslado rapido de ganado entre potreros desde el mapa',
-      'Precios de mercado regionales (Subastas en tiempo real)',
+      'Plano interactivo con Lotes, Pesos promedio y Días de ocupación',
+      'Traslado rápido de ganado entre potreros desde el mapa',
+      'Precios de referencia regionales (Sugaberrío, Subastar, Suganar, Central Ganadera)',
       'Historial y tendencias de precios ganaderos',
       '1 vaquero + 1 observador/visualizador',
-      'Calculo de GDP e indicadores KPI',
-      'Exportacion de datos a Excel/CSV',
+      'Cálculo de GDP, punto de equilibrio e indicadores KPI',
+      'Compras con mermas, ventas en participación y actas PDF',
+      'Exportación de datos a Excel/CSV',
     ],
   },
   {
@@ -157,11 +159,11 @@ const planes = [
     bg: 'rgba(192, 132, 252, 0.08)',
     caracteristicas: [
       'Animales activos ilimitados',
-      'Geolocalizacion GPS en campo sobre el plano en tiempo real',
-      'Deteccion automatica de potrero con metricas zootecnicas en vivo',
+      'Geolocalización GPS en campo sobre el plano de la finca',
+      'Detección automática de potrero con métricas zootécnicas',
       'Plano satelital multi-finca interactivo completo',
-      'Valoracion Patrimonial del Inventario Vivo en tiempo real',
-      'Precios de mercado regionales e historicos',
+      'Valoración Patrimonial del Inventario Vivo según precios de referencia',
+      'Precios de referencia regionales e históricos',
       'Dashboard Consolidado Multi-Finca',
       'Traslados Inter-Fincas con 1 clic',
       'Roles y usuarios ilimitados',
@@ -172,9 +174,9 @@ const planes = [
 
 const pricingData: Record<string, Record<Periodicidad, { precio: string; subprecio: string; ahorroTag?: string }>> = {
   demo: {
-    mensual: { precio: 'Gratis', subprecio: 'Siempre, sin limite de tiempo' },
-    semestral: { precio: 'Gratis', subprecio: 'Siempre, sin limite de tiempo' },
-    anual: { precio: 'Gratis', subprecio: 'Siempre, sin limite de tiempo' },
+    mensual: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
+    semestral: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
+    anual: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
   },
   finca: {
     mensual: { precio: '$80.000', subprecio: '$/mes cobro mensual' },
@@ -190,62 +192,62 @@ const pricingData: Record<string, Record<Periodicidad, { precio: string; subprec
 
 const faqs = [
   {
-    q: 'De verdad funciona sin internet en la finca?',
-    a: 'Si. AgroGestion es una PWA (Progressive Web App) que opera 100% sin señal celular. Pesajes, registros de lluvia y rotaciones se guardan localmente en el dispositivo y se sincronizan automaticamente con la nube en cuanto hay conexion. Puede trabajar en el tubo del corral o en el potrero mas alejado sin depender de una sola barra de señal.',
+    q: '¿De verdad funciona sin internet en la finca?',
+    a: 'Sí. AgroGestión es una PWA (Progressive Web App) pensada para el corral: pesajes, registro de compras, lluvias, aforos y rotaciones se guardan localmente en el dispositivo sin señal celular y se sincronizan automáticamente con la nube en cuanto vuelve la conexión. Solo las consultas a AgroBot IA y los precios de mercado requieren internet.',
   },
   {
-    q: 'Que es el semaforo GDP y como me ayuda a ganar dinero?',
-    a: 'El semaforo de Ganancia Diaria de Peso (GDP en kg/dia) muestra en color (verde, amarillo o rojo) si cada animal esta rindiendo, estancado o perdiendo peso entre pesajes. Identifica al instante que animales estan consumiendo pastura sin generar rentabilidad, para tomar decisiones de descarte a tiempo y sin depender del ojo del vaquero.',
+    q: '¿Qué es el semáforo GDP y cómo me ayuda a ganar dinero?',
+    a: 'El semáforo de Ganancia Diaria de Peso (GDP en kg/día) muestra en verde, amarillo o rojo si cada animal cumple su meta de ganancia, está estancado o pierde peso frente al punto de equilibrio mensual que defina para su finca. Identifica al instante qué novillos consumen pastura a pérdida para tomar decisiones de descarte a tiempo.',
   },
   {
-    q: 'Que pasa si el mayordomo o el vaquero cambian de trabajo?',
-    a: 'Con AgroGestion, la informacion de la finca NO se va con la persona. Cada pesaje, rotacion de potrero y milimetro de lluvia queda registrado en la nube, protegido y accesible desde cualquier dispositivo. El historial productivo de su inversion permanece con usted siempre.',
+    q: '¿Qué pasa si el mayordomo o el vaquero cambian de trabajo?',
+    a: 'Con AgroGestión, la información de la finca NO se va con la persona. Cada pesaje, rotación de potrero, compra, venta y milímetro de lluvia queda respaldado en la nube, protegido y accesible desde cualquier dispositivo.',
   },
   {
-    q: 'De donde obtienen los precios de las subastas ganaderas?',
-    a: 'Los precios se obtienen de las principales subastas de Colombia en tiempo real: Sugaberrio, Subastar, Suganar y Central Ganadera. Puede consultar precios por categoria (macho ceba, hembra, levante) y region para saber exactamente cuanto vale su inventario en pie hoy.',
+    q: '¿De dónde obtienen los precios de las subastas ganaderas?',
+    a: 'Consolidamos boletines y precios de referencia actualizados periódicamente de las principales subastas de Colombia: Sugaberrío, Subastar, Suganar y Central Ganadera. Puede consultar precios por categoría (macho ceba, hembra, levante) y región como referencia para valorar su inventario en pie.',
   },
   {
-    q: 'Necesito comprar basculas o equipos especiales?',
-    a: 'No. AgroGestion funciona con cualquier bascula tradicional del corral. Simplemente ingresa el peso que marco su bascula en la app desde el celular. No requiere integracion de hardware, Bluetooth ni equipos adicionales. Funciona en cualquier Android, iPhone, tablet o computador.',
+    q: '¿Necesito comprar básculas o equipos especiales?',
+    a: 'No. AgroGestión funciona con cualquier báscula tradicional del corral. Simplemente ingresa el peso que marcó su báscula en la app desde el celular. No requiere integración Bluetooth ni equipos adicionales. Funciona en Android, iPhone, tablet o computador.',
   },
 ];
 
 const modulos = [
   {
     icon: '📋',
-    titulo: 'Inventario Bovino y Control de Hato',
-    desc: 'Control individual por numero de chapeta, lote, etapa productiva (cria, levante, ceba) y estado reproductivo. Trazabilidad completa desde el ingreso hasta la venta con alertas de permanencia.',
+    titulo: 'Inventario Bovino y Crías al Pie',
+    desc: 'Control individual por número de chapeta, lote, etapa productiva (cría, levante, ceba) y seguimiento de crías al pie hasta el destete. Trazabilidad completa desde el ingreso hasta la venta con alertas de permanencia.',
     color: '#a78bfa',
   },
   {
     icon: '⚖️',
-    titulo: 'Pesaje Bovino con Semaforo GDP',
-    desc: 'Registra lotes de pesaje y visualiza al instante la Ganancia Diaria de Peso (kg/dia) por animal y por lote. El semaforo verde/amarillo/rojo elimina el "manejo al ojo" y protege su margen de rentabilidad.',
+    titulo: 'Pesaje Offline con Semáforo GDP',
+    desc: 'Registra lotes de pesaje en el corral aunque no haya señal y visualiza al instante la Ganancia Diaria de Peso (kg/día). El semáforo verde/amarillo/rojo detecta animales por debajo de su punto de equilibrio para descartar a tiempo.',
     color: '#22c55e',
   },
   {
     icon: '🗺️',
-    titulo: 'Rotacion de Potreros con Mapa Satelital',
-    desc: 'Cargue su plano KMZ/KML, visualice sus potreros sobre imagen satelital y controle dias de ocupacion, peso promedio por potrero y traslados de ganado con un solo clic. Calcule UGG/ha en tiempo real.',
+    titulo: 'Rotación KMZ y Aforos de Pasturas',
+    desc: 'Cargue su plano KMZ/KML sobre imagen satelital, registre aforos de forraje por potrero y controle días de ocupación, UGG/ha y traslados con un clic (con ubicación GPS en campo en el Plan Hacienda).',
     color: '#38bdf8',
   },
   {
-    icon: '🌿',
-    titulo: 'Aforos de Pasturas y Capacidad Forrajera',
-    desc: 'Registre aforos de forraje por potrero, calcule la oferta forrajera disponible y planifique la carga animal optima para no sobrepastar ni desperdiciar produccion de pasto.',
+    icon: '🤝',
+    titulo: 'Compras, Mermas y Ganado al Partir',
+    desc: 'Registre compras calculando la merma real por traslado, liquide lotes vendidos con reparto de utilidad en participación y genere actas PDF claras para rendir cuentas con sus socios.',
     color: '#4ade80',
   },
   {
     icon: '📈',
-    titulo: 'Precios de Subastas en Vivo',
-    desc: 'Consulte precios actualizados de Sugaberrio, Subastar, Suganar y Central Ganadera. Conozca el valor de su inventario en pie hoy y tome decisiones de venta con informacion real del mercado.',
+    titulo: 'Precios de Referencia de Subastas',
+    desc: 'Consulte precios de referencia actualizados periódicamente de Sugaberrío, Subastar, Suganar y Central Ganadera, tendencias históricas y valoración estimada de su inventario en pie.',
     color: '#fbbf24',
   },
   {
     icon: '🌧️',
-    titulo: 'Pluviometro y Diagnostico Agroclimatico',
-    desc: 'Registre lluvias diarias por finca, consulte historicos de precipitaciones y reciba diagnosticos agroclimaticos generados por IA para anticipar epocas criticas de sequia o exceso hidrico.',
+    titulo: 'Pluviómetro, Clima IA y AgroBot',
+    desc: 'Registre lluvias por pluviómetro en cada finca, obtenga diagnósticos agroclimáticos generados por IA y consulte sus datos de hato, pesajes y rotaciones conversando con AgroBot (requiere conexión).',
     color: '#67e8f9',
   },
 ];
@@ -295,20 +297,26 @@ export default function LandingPage() {
         <div className="lp-nav-inner">
           <a href="#inicio" className="lp-logo">
             <LeafIcon />
-            <span>AgroGestion</span>
+            <span>AgroGestión</span>
           </a>
-          <button className="lp-hamburger" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">
+          <button
+            type="button"
+            className="lp-hamburger"
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-label="Menú"
+            aria-expanded={menuOpen}
+          >
             <span /><span /><span />
           </button>
           <div className={`lp-nav-links ${menuOpen ? 'open' : ''}`}>
-            <a href="#por-que" onClick={() => setMenuOpen(false)}>Por Que</a>
-            <a href="#modulos" onClick={() => setMenuOpen(false)}>Modulos</a>
+            <a href="#por-que" onClick={() => setMenuOpen(false)}>Por Qué</a>
+            <a href="#modulos" onClick={() => setMenuOpen(false)}>Módulos</a>
             <a href="#precios" onClick={() => setMenuOpen(false)}>Precios</a>
             <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
             <a href="#contacto" onClick={() => setMenuOpen(false)}>Contacto</a>
           </div>
           <div className="lp-nav-actions">
-            <Link to="/login" className="lp-btn-ghost">Iniciar Sesion</Link>
+            <Link to="/login" className="lp-btn-ghost">Iniciar Sesión</Link>
             <Link to="/login" className="lp-btn-primary">Prueba Gratis</Link>
           </div>
         </div>
@@ -320,23 +328,23 @@ export default function LandingPage() {
         <div className="lp-container">
           <div className="lp-hero-inner">
             <div className="lp-hero-text">
-              <div className="lp-hero-tag">Colombia - AgroGestion - Ganaderia de Precision</div>
+              <div className="lp-hero-tag">Colombia · Ceba, Levante y Ganado al Partir</div>
               <h1 className="lp-hero-title">
-                De la Libreta de Bolsillo a la{' '}
-                <span className="lp-text-green">Empresa Ganadera Inteligente</span>
+                De la Libreta de Bolsillo al{' '}
+                <span className="lp-text-green">Control Real de Kilos y Potreros</span>
               </h1>
               <p className="lp-hero-desc">
-                Si ese cuaderno se moja en un aguacero, se extravia en el ajetreo del corral
-                o el vaquero decide cambiar de rumbo, donde queda el historial de su inversion?
-                AgroGestion blinda cada kilo, cada milimetro de lluvia y cada rotacion de potrero
-                como un activo digital permanente. <strong>100% sin internet en el campo.</strong>
+                Si ese cuaderno se moja en un aguacero, se extravía en el corral o cambia el
+                encargado, ¿dónde queda el historial de su inversión? AgroGestión blinda cada
+                pesaje, rotación de potrero, lluvia y liquidación de lote como un activo digital
+                permanente. <strong>Pesaje y campo sin internet en el corral.</strong>
               </p>
               <div className="lp-hero-cta">
                 <Link to="/login" className="lp-btn-primary lp-btn-lg">
                   Empezar Prueba Gratis - Hasta 40 Animales
                 </Link>
                 <a
-                  href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero conocer mas sobre AgroGestion para mi finca.')}`}
+                  href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero conocer más sobre AgroGestión para mi finca.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lp-btn-ghost lp-btn-lg"
@@ -345,17 +353,17 @@ export default function LandingPage() {
                 </a>
               </div>
               <div className="lp-hero-pills">
-                <span>100% Sin Internet en Campo</span>
-                <span>Calculo UGG y GDP</span>
-                <span>Precios Subastas en Vivo</span>
-                <span>IA Zootecnica 24/7</span>
+                <span>Pesaje Offline en Corral</span>
+                <span>Semáforo GDP y UGG/ha</span>
+                <span>Mapas KMZ y Mermas</span>
+                <span>Liquidación al Partir PDF</span>
               </div>
             </div>
 
             <div className="lp-hero-visual">
               <img
                 src="/hero-visual.jpg"
-                alt="De la libreta del mayordomo al dashboard digital de AgroGestión — pesaje bovino GDP, rotación de potreros, precios Sugaberrío"
+                alt="De la libreta del mayordomo al tablero digital de AgroGestión — pesaje bovino GDP, rotación de potreros y liquidación de lotes"
                 className="lp-hero-img"
                 width="600"
                 height="450"
@@ -374,37 +382,37 @@ export default function LandingPage() {
             <blockquote>
               El ganado se cuida en el potrero, pero la ganancia se defiende en los datos.
             </blockquote>
-            <cite>Principio Gerencial AgroGestion</cite>
+            <cite>Principio Gerencial AgroGestión</cite>
           </div>
 
           <div className="lp-principles-grid">
             <div className="lp-principle-card">
               <div className="lp-principle-num green">01</div>
-              <h3>Blindar y Democratizar la Informacion</h3>
+              <h3>Blindar y Centralizar la Información</h3>
               <p>
-                Cada kilo pesado en la bascula, cada milimetro de lluvia registrado y cada
-                rotacion de potrero deja de ser un apunte suelto para convertirse en un{' '}
-                <strong>activo digital permanente</strong>, seguro y accesible en tiempo real,
-                incluso sin señal celular.
+                Cada kilo pesado en la báscula, cada milímetro de lluvia registrado y cada
+                rotación de potrero deja de ser un apunte suelto para convertirse en un{' '}
+                <strong>activo digital permanente</strong>, seguro y accesible desde el celular
+                o computador, con registro offline en el corral.
               </p>
               <div className="lp-principle-chips">
-                <span>Offline First</span>
+                <span>Offline en Corral</span>
                 <span>PWA Instalable</span>
-                <span>Cero Perdida de Datos</span>
+                <span>Cero Pérdida de Datos</span>
               </div>
             </div>
             <div className="lp-principle-card">
               <div className="lp-principle-num gold">02</div>
-              <h3>Transformar Datos en Kilos de Carne y Rentabilidad</h3>
+              <h3>Transformar Datos en Kilos y Cuentas Claras</h3>
               <p>
-                Una bascula no sirve solo para saber cuanto pesa un lote hoy. Sirve para saber{' '}
-                <strong>cuanto cuesta producir cada kilo</strong>, que potreros estan sosteniendo
-                la carga animal (UGG/ha) y que animales estan perdiendo dinero silenciosamente en el lote.
+                Una báscula no sirve solo para saber cuánto pesa un lote hoy. Sirve para ver
+                qué animales superan su <strong>punto de equilibrio mensual en kilos</strong>, qué
+                potreros sostienen la carga (UGG/ha) y liquidar mermas o ventas al partir sin enredos.
               </p>
               <div className="lp-principle-chips">
-                <span>Semaforo GDP</span>
+                <span>Semáforo GDP</span>
                 <span>Carga Animal UGG/ha</span>
-                <span>Alertas de Descarte</span>
+                <span>Actas al Partir PDF</span>
               </div>
             </div>
           </div>
@@ -414,23 +422,23 @@ export default function LandingPage() {
               <h4>Finca Tradicional</h4>
               <ul>
                 <li>Historial en libreta de papel — se moja, se pierde</li>
-                <li>Si el mayordomo se va, se va la informacion</li>
-                <li>Decisiones al ojo sin datos de GDP</li>
-                <li>Sin visibilidad de cuanto cuesta cada kilo</li>
-                <li>Precios de subasta de oido o con dias de retraso</li>
-                <li>Sin saber que potrero esta siendo sobreexplotado</li>
+                <li>Si el mayordomo se va, se va la información</li>
+                <li>Decisiones al ojo sin datos de GDP por animal</li>
+                <li>Animales quedados comiendo pasto sin detectar</li>
+                <li>Cuentas de mermas y ganado al partir enredadas</li>
+                <li>Sin saber qué potrero está siendo sobreexplotado</li>
               </ul>
             </div>
             <div className="lp-compare-vs">VS</div>
             <div className="lp-compare-col modern">
-              <h4>Empresa Ganadera AgroGestion</h4>
+              <h4>Empresa Ganadera AgroGestión</h4>
               <ul>
-                <li>Datos en la nube, permanentes y seguros</li>
-                <li>Informacion de la finca no depende de ninguna persona</li>
-                <li>Semaforo GDP: cada animal rinde o sale</li>
-                <li>Costo por kilo producido calculado automaticamente</li>
-                <li>Precios de Sugaberrio, Subastar y Suganar en tiempo real</li>
-                <li>Mapa de potreros con dias de ocupacion y UGG/ha</li>
+                <li>Datos en la nube, permanentes y exportables a Excel</li>
+                <li>Información de la finca no depende de ninguna persona</li>
+                <li>Semáforo GDP: cada animal rinde o se descarta</li>
+                <li>Punto de equilibrio en kilos y alertas automáticas</li>
+                <li>Compras con cálculo de merma y actas PDF al partir</li>
+                <li>Mapa KMZ de potreros con días de ocupación y UGG/ha</li>
               </ul>
             </div>
           </div>
@@ -441,9 +449,9 @@ export default function LandingPage() {
       <section id="modulos" className="lp-section">
         <div className="lp-container">
           <div className="lp-section-header">
-            <span className="lp-section-tag">Modulos del Sistema</span>
-            <h2>Todo lo que su finca necesita en un solo lugar</h2>
-            <p>Seis modulos integrados, disenados desde el corral para el ganadero colombiano.</p>
+            <span className="lp-section-tag">Módulos del Sistema</span>
+            <h2>Todo lo que su finca de ceba, levante o cría necesita</h2>
+            <p>Seis módulos integrados, diseñados desde el corral para el ganadero colombiano.</p>
           </div>
           <div className="lp-modules-grid">
             {modulos.map((mod, i) => (
@@ -461,8 +469,8 @@ export default function LandingPage() {
         <div className="lp-container">
           <div className="lp-section-header">
             <span className="lp-section-tag">Planes y Precios</span>
-            <h2>Transparente desde el primer dia</h2>
-            <p>Sin letra pequena. Sin cobros ocultos. Empieza gratis hasta con 40 animales.</p>
+            <h2>Transparente desde el primer día</h2>
+            <p>Sin letra pequeña. Sin cobros ocultos. Empieza gratis hasta con 40 animales activos.</p>
           </div>
 
           <div className="lp-periodo-wrapper">
@@ -497,7 +505,7 @@ export default function LandingPage() {
                   className={`lp-plan-card ${plan.popular ? 'popular' : ''}`}
                   style={{ background: plan.bg, border: `1.5px solid ${plan.popular ? plan.color : plan.border}` }}
                 >
-                  {plan.popular && <div className="lp-plan-popular-tag">Mas Popular</div>}
+                  {plan.popular && <div className="lp-plan-popular-tag">Más Popular</div>}
                   <div className="lp-plan-top">
                     <h3 className="lp-plan-name" style={{ color: plan.color }}>{plan.nombre}</h3>
                     <span className="lp-plan-badge" style={{ borderColor: plan.border, color: plan.color }}>{plan.badge}</span>
@@ -540,8 +548,8 @@ export default function LandingPage() {
           </div>
 
           <div className="lp-activacion-card">
-            <h3>Como activar mi plan?</h3>
-            <p>Gestionamos la activacion mediante <strong>transferencia bancaria directa</strong>.</p>
+            <h3>¿Cómo activar mi plan?</h3>
+            <p>Gestionamos la activación mediante <strong>transferencia bancaria directa</strong>.</p>
             <div className="lp-steps-grid">
               <div className="lp-step">
                 <div className="lp-step-num">1</div>
@@ -555,12 +563,12 @@ export default function LandingPage() {
               </div>
               <div className="lp-step">
                 <div className="lp-step-num">3</div>
-                <div className="lp-step-title">Envia el comprobante</div>
-                <div className="lp-step-desc">Envia el soporte por WhatsApp con el nombre de tu organizacion y tu plan se activa el mismo dia.</div>
+                <div className="lp-step-title">Envía el comprobante</div>
+                <div className="lp-step-desc">Envía el soporte por WhatsApp con el nombre de tu organización y tu plan se activa el mismo día.</div>
               </div>
             </div>
             <a
-              href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero activar mi plan en AgroGestion. Me puede indicar las cuentas para el pago?')}`}
+              href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero activar mi plan en AgroGestión. ¿Me puede indicar las cuentas para el pago?')}`}
               target="_blank"
               rel="noopener noreferrer"
               className="lp-btn-primary lp-btn-lg lp-activacion-btn"
@@ -582,11 +590,13 @@ export default function LandingPage() {
             {faqs.map((faq, i) => (
               <div key={i} className={`lp-faq-item ${openFaq === i ? 'open' : ''}`}>
                 <button
+                  type="button"
+                  aria-expanded={openFaq === i}
                   className="lp-faq-question"
                   onClick={() => setOpenFaq(openFaq === i ? null : i)}
                 >
                   <span>{faq.q}</span>
-                  <span className="lp-faq-arrow">{openFaq === i ? '▲' : '▼'}</span>
+                  <span className="lp-faq-arrow" aria-hidden="true">{openFaq === i ? '▲' : '▼'}</span>
                 </button>
                 {openFaq === i && (
                   <div className="lp-faq-answer"><p>{faq.a}</p></div>
@@ -602,11 +612,11 @@ export default function LandingPage() {
         <div className="lp-container">
           <div className="lp-contact-inner">
             <div className="lp-contact-text">
-              <h2>Tiene preguntas? Estamos en el campo con usted.</h2>
-              <p>Contactenos directamente, sin formularios ni filas de espera.</p>
+              <h2>¿Tiene preguntas? Estamos en el campo con usted.</h2>
+              <p>Contáctenos directamente, sin formularios ni filas de espera.</p>
               <div className="lp-contact-links">
                 <a
-                  href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero informacion sobre AgroGestion.')}`}
+                  href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero información sobre AgroGestión.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lp-contact-item whatsapp"
@@ -618,7 +628,7 @@ export default function LandingPage() {
                   </div>
                 </a>
                 <a href="mailto:soporte@appagrogestion.com" className="lp-contact-item email">
-                  <span className="lp-email-icon">✉️</span>
+                  <span className="lp-email-icon" aria-hidden="true">✉️</span>
                   <div>
                     <strong>Correo de Soporte</strong>
                     <span>soporte@appagrogestion.com</span>
@@ -630,7 +640,7 @@ export default function LandingPage() {
               <Link to="/login" className="lp-btn-primary lp-btn-xl">
                 Crear Cuenta Gratis
               </Link>
-              <span className="lp-contact-note">Sin tarjeta de credito - Hasta 40 animales - Siempre gratis</span>
+              <span className="lp-contact-note">Sin tarjeta de crédito - Hasta 40 animales - Siempre gratis</span>
             </div>
           </div>
         </div>
@@ -642,21 +652,21 @@ export default function LandingPage() {
           <div className="lp-footer-inner">
             <div className="lp-footer-brand">
               <LeafIcon />
-              <span>AgroGestion</span>
+              <span>AgroGestión</span>
             </div>
             <p className="lp-footer-tagline">
-              Software ganadero con IA para Colombia - Ganaderia de precision desde el corral y el potrero.
+              Software ganadero para Colombia — ceba, levante, potreros y ganado al partir desde el corral.
             </p>
             <div className="lp-footer-links">
               <a href="#inicio">Inicio</a>
-              <a href="#modulos">Modulos</a>
+              <a href="#modulos">Módulos</a>
               <a href="#precios">Precios</a>
               <a href="#faq">FAQ</a>
               <a href="mailto:soporte@appagrogestion.com">soporte@appagrogestion.com</a>
-              <Link to="/login">Iniciar Sesion</Link>
+              <Link to="/login">Iniciar Sesión</Link>
             </div>
             <p className="lp-footer-copy">
-              {new Date().getFullYear()} AgroGestion - Colombia - Todos los derechos reservados.
+              {new Date().getFullYear()} AgroGestión - Colombia - Todos los derechos reservados.
             </p>
           </div>
         </div>

@@ -905,7 +905,7 @@ export default function MercadoGanado() {
                         </h3>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: '1.5', margin: '0 0 28px' }}>
                             {upsellTargetPlan === 'premium' 
-                                ? 'La Valoración Patrimonial de Inventario Vivo te permite tasar tu hato completo en tiempo real. Disponible de forma exclusiva para empresas y fincas en el Plan Premium.' 
+                                ? 'La Valoración Patrimonial de Inventario Vivo te permite estimar el valor de tu hato completo según los boletines regionales de mercado. Disponible de forma exclusiva para empresas y fincas en el Plan Premium.' 
                                 : 'Accede a la visualización de boletines regionales (Sugaberrío, Subastar, Suganar, Central Ganadera) y sus correspondientes análisis históricos. Disponible en Plan Finca.'}
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

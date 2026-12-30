@@ -43,3 +43,6 @@ scripts/google-service-account.json
 scripts/google-oauth-*.json
 *.json.gz
 test-*.mjs
+
+# Análisis comercial privado (no subir al repo)
+analisis_comercial_privado/
