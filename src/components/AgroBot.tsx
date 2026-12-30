@@ -138,14 +138,17 @@ function extractSql(text: string): string | null {
     if (match) {
         result = match[1].trim();
     } else {
-        // 2. Si contiene un bloque SELECT ... FROM en cualquier parte
+        // 2. Si contiene un bloque WITH ... SELECT o SELECT ... FROM
+        const cteMatch = text.match(/\b(WITH\s+[\s\S]+?SELECT[\s\S]+?FROM[\s\S]+?)(?:;|$)/i);
         const selectMatch = text.match(/\b(SELECT[\s\S]+?FROM[\s\S]+?WHERE[\s\S]+?)(?:;|$)/i);
-        if (selectMatch) {
+        if (cteMatch) {
+            result = cteMatch[1].trim();
+        } else if (selectMatch) {
             result = selectMatch[1].trim();
         } else {
-            // 3. Si el texto empieza con SELECT
+            // 3. Si el texto empieza con SELECT o WITH
             const trimmed = text.trim();
-            if (trimmed.toUpperCase().startsWith('SELECT')) {
+            if (/^(SELECT|WITH)\b/i.test(trimmed)) {
                 result = trimmed;
             }
         }
@@ -177,6 +180,7 @@ export default function AgroBot() {
     ]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [quotaInfo, setQuotaInfo] = useState<{ used: number; limit: number; plan: string } | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const esDemo = licenciaInfo?.licencia === 'demo';
@@ -217,25 +221,49 @@ export default function AgroBot() {
             // Paso 1: Enviar el mensaje con el fincaId y la fecha de hoy inyectados
             const contextMsg = `[Sistema: fincaId activo = '${fincaId}'. Fecha actual de hoy: ${fechaActual} (${diaSemana}). Usa este id_finca en los filtros SQL y apóyate en la fecha actual para resolver términos como 'este fin de semana', 'ayer', 'este mes', 'este año', etc.]\n\nPregunta: ${userMsg}`;
 
-            // Historial acumulado para el Paso 1
+            // Historial acumulado acotado (últimos 10 mensajes para controlar tokens y costo)
+            const recentHistory = messages.slice(1).slice(-10);
             const chatContents = [
-                ...messages.slice(1).map(m => ({
+                ...recentHistory.map(m => ({
                     role: m.role,
                     parts: [{ text: m.text }]
                 })),
                 { role: 'user', parts: [{ text: contextMsg }] }
             ];
 
-            // Invocación segura mediante Supabase Edge Function (API Key protegida en el servidor)
+            const extractFnError = async (err: any, fallback: string) => {
+                try {
+                    const body = err?.context ? await err.context.json() : null;
+                    if (body?.usage && typeof body.usage.used === 'number' && typeof body.usage.limit === 'number') {
+                        setQuotaInfo({ used: body.usage.used, limit: body.usage.limit, plan: body.usage.plan || '' });
+                    }
+                    if (body?.error) return { message: body.error, code: body.code };
+                } catch {
+                    /* ignorar si no es JSON */
+                }
+                return { message: err?.message || fallback, code: undefined };
+            };
+
+            // Invocación segura mediante Supabase Edge Function (API Key y cuota protegidas en el servidor)
             const { data: step1Data, error: step1Err } = await supabase.functions.invoke('gemini-ai', {
                 body: {
                     systemInstruction: SYSTEM_PROMPT,
                     contents: chatContents,
-                    model: 'gemini-3.5-flash-lite'
+                    model: 'gemini-2.5-flash-lite',
+                    fincaId,
+                    step: 'query'
                 }
             });
 
-            if (step1Err) throw new Error(step1Err.message || 'Error al conectar con AgroBot');
+            if (step1Err) {
+                const parsed = await extractFnError(step1Err, 'Error al conectar con AgroBot');
+                const customErr: any = new Error(parsed.message);
+                customErr.code = parsed.code;
+                throw customErr;
+            }
+            if (step1Data?.usage && step1Data.usage.plan !== 'superadmin') {
+                setQuotaInfo({ used: step1Data.usage.used, limit: step1Data.usage.limit, plan: step1Data.usage.plan });
+            }
             const step1Text = step1Data?.text ?? '';
 
             // Paso 2: Si la respuesta contiene SQL, ejecutarlo
@@ -274,17 +302,24 @@ export default function AgroBot() {
                     body: {
                         systemInstruction: ZOOTECNIA_INTERPRET_PROMPT,
                         contents: interpretContents,
-                        model: 'gemini-3.5-flash-lite'
+                        model: 'gemini-2.5-flash-lite',
+                        fincaId,
+                        step: 'interpret'
                     }
                 });
 
-                if (step2Err) throw new Error(step2Err.message || 'Error al interpretar resultados');
+                if (step2Err) {
+                    const parsed = await extractFnError(step2Err, 'Error al interpretar resultados');
+                    const customErr: any = new Error(parsed.message);
+                    customErr.code = parsed.code;
+                    throw customErr;
+                }
                 let botMsg = step2Data?.text ?? '';
 
                 // Blindaje total: bajo ninguna circunstancia se debe mostrar código SQL al usuario
                 if (extractSql(botMsg)) {
                     botMsg = botMsg.replace(/```(?:sql)?[\s\S]*?```/gi, '').trim();
-                    if (!botMsg || botMsg.toUpperCase().startsWith('SELECT')) {
+                    if (!botMsg || /^(SELECT|WITH)\b/i.test(botMsg)) {
                         botMsg = 'He consultado la base de datos de tu finca. En resumen, los registros muestran variaciones importantes en el periodo evaluado. ¿Deseas que profundice en los pesajes, la rotación de potreros o las lluvias?';
                     }
                 }
@@ -298,9 +333,13 @@ export default function AgroBot() {
         } catch (error: any) {
             console.error("Error con AgroBot:", error);
             let errorMsg = `Lo siento, tuve un problema técnico: ${error.message}`;
-            
-            if (error.message?.includes('429') || error.message?.includes('Quota exceeded')) {
-                errorMsg = '🐄 ¡Ups! He alcanzado mi límite de consultas rápidas por ahora (límite de uso gratuito). Por favor, dame un minuto de descanso e inténtalo de nuevo.';
+
+            if (error?.code === 'QUOTA_EXCEEDED') {
+                errorMsg = `📊 ${error.message}`;
+            } else if (error?.code === 'PLAN_DEMO' || error?.code === 'LICENCIA_VENCIDA') {
+                errorMsg = `🔒 ${error.message}`;
+            } else if (error.message?.includes('429') || error.message?.includes('Quota exceeded')) {
+                errorMsg = '🐄 ¡Ups! He alcanzado el límite temporal de consultas rápidas. Por favor, dame un minuto de descanso e inténtalo de nuevo.';
             } else if (error.message?.includes('503')) {
                 errorMsg = '🐄 Mis servidores están un poco saturados en este momento. Dame unos segunditos e intenta de nuevo.';
             } else if (error.message?.includes('Failed to send a request to the Edge Function') || error.name === 'TimeoutError' || error.name === 'AbortError') {
@@ -318,9 +357,25 @@ export default function AgroBot() {
             {isOpen && (
                 <div className="card agrobot-panel" role="dialog" aria-label="Asistente AgroBot">
                     <div style={{ padding: '16px', background: 'var(--bg-dark-paper)', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <Bot size={20} color="var(--primary-light)" aria-hidden="true" />
                             <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-main)' }}>AgroBot</h3>
+                            {quotaInfo && quotaInfo.limit > 0 && (
+                                <span
+                                    title="Consultas IA usadas este mes"
+                                    style={{
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                        color: quotaInfo.used >= quotaInfo.limit ? 'var(--error)' : 'var(--text-muted)',
+                                        background: 'var(--surface-inset)',
+                                        border: '1px solid var(--border-subtle)',
+                                        padding: '2px 8px',
+                                        borderRadius: '999px'
+                                    }}
+                                >
+                                    {quotaInfo.used}/{quotaInfo.limit} mes
+                                </span>
+                            )}
                         </div>
                         <button type="button" onClick={() => setIsOpen(false)} className="btn-icon agrobot-close-btn" aria-label="Cerrar AgroBot">
                             <X size={18} aria-hidden="true" />

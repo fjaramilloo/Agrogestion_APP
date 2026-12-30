@@ -1,21 +1,36 @@
 // @ts-nocheck
 // supabase/functions/gemini-ai/index.ts
-// Proxy seguro para Google Gemini AI: mantiene la API Key en el servidor
-// y solo permite peticiones de usuarios autenticados con JWT válido.
+// Proxy seguro para Google Gemini AI:
+// 1. Valida JWT del usuario autenticado.
+// 2. Valida licencia activa (Plan Finca / Hacienda / SuperAdmin) y cuota mensual en BD.
+// 3. Aplica límites de tamaño/tokens y fallback automático de modelos.
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 
 let cachedKey = Deno.env.get("GEMINI_API_KEY") ?? "";
 
-async function getGeminiKey(): Promise<string> {
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const jsonResponse = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_PAYLOAD_CHARS = 65000;
+const MAX_OUTPUT_TOKENS = 1500;
+
+async function getGeminiKey(serviceClient: any): Promise<string> {
   if (cachedKey) return cachedKey;
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    if (supabaseUrl && serviceRoleKey) {
-      const client = createClient(supabaseUrl, serviceRoleKey);
-      const { data, error } = await client.rpc("get_service_gemini_key");
+    if (serviceClient) {
+      const { data, error } = await serviceClient.rpc("get_service_gemini_key");
       if (!error && data) {
         cachedKey = data;
         return cachedKey;
@@ -27,12 +42,6 @@ async function getGeminiKey(): Promise<string> {
   return cachedKey;
 }
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
-
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -42,108 +51,182 @@ serve(async (req: Request) => {
     // 1. Validar criptográficamente el JWT del usuario autenticado
     const authHeader = req.headers.get("Authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return new Response(
-        JSON.stringify({ error: "No autorizado: se requiere sesión activa" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return jsonResponse({ error: "No autorizado: se requiere sesión activa", code: "UNAUTHORIZED" }, 401);
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    if (supabaseUrl && supabaseAnonKey) {
-      const authClient = createClient(supabaseUrl, supabaseAnonKey, {
-        global: { headers: { Authorization: authHeader } },
-      });
-      const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-      const { data: userData, error: authError } = await authClient.auth.getUser(token);
-      if (authError || !userData?.user) {
-        return new Response(
-          JSON.stringify({ error: "No autorizado: token inválido o expirado" }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      return jsonResponse({ error: "Configuración de servidor incompleta", code: "SERVER_CONFIG" }, 500);
     }
 
-    const apiKey = await getGeminiKey();
-    if (!apiKey) {
-      return new Response(
-        JSON.stringify({ error: "Servicio de IA no configurado en el servidor" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    const authClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const { data: userData, error: authError } = await authClient.auth.getUser(token);
+    if (authError || !userData?.user) {
+      return jsonResponse({ error: "No autorizado: token inválido o expirado", code: "UNAUTHORIZED" }, 401);
     }
 
-    const body = await req.json();
+    // 2. Leer y validar tamaño del cuerpo
+    const rawBody = await req.text();
+    if (rawBody.length > MAX_PAYLOAD_CHARS) {
+      return jsonResponse({ error: "La consulta es demasiado larga. Intenta resumirla un poco.", code: "PAYLOAD_TOO_LARGE" }, 413);
+    }
+
+    const body = JSON.parse(rawBody || "{}");
     const {
       contents,
       systemInstruction,
       generationConfig = {},
-      model = "gemini-3.5-flash-lite"
+      model = "gemini-2.5-flash-lite",
+      fincaId = null,
+      step = "query",
     } = body;
 
     if (!contents) {
-      return new Response(
-        JSON.stringify({ error: "Parámetro 'contents' es requerido" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      return jsonResponse({ error: "Parámetro 'contents' es requerido", code: "BAD_REQUEST" }, 400);
+    }
+
+    // 3. Validar licencia activa y cuota mensual en servidor (atómico en PostgreSQL)
+    const serviceClient = createClient(supabaseUrl, serviceRoleKey);
+    const safeFincaId = typeof fincaId === "string" && UUID_REGEX.test(fincaId) ? fincaId : null;
+    const incrementarConsulta = step !== "interpret";
+
+    const { data: quota, error: quotaError } = await serviceClient.rpc("consumir_cuota_ai", {
+      p_user_id: userData.user.id,
+      p_finca_id: safeFincaId,
+      p_incrementar_consulta: incrementarConsulta,
+    });
+
+    if (quotaError) {
+      console.error("[gemini-ai] Error validando cuota:", quotaError);
+      return jsonResponse({ error: "No se pudo validar tu licencia en este momento.", code: "QUOTA_CHECK_ERROR" }, 500);
+    }
+
+    if (!quota?.allowed) {
+      const reason = quota?.reason ?? "sin_acceso";
+      if (reason === "plan_demo") {
+        return jsonResponse(
+          {
+            error: "AgroBot IA está disponible únicamente en Plan Finca y Plan Hacienda.",
+            code: "PLAN_DEMO",
+            usage: quota,
+          },
+          403
+        );
+      }
+      if (reason === "licencia_vencida") {
+        return jsonResponse(
+          {
+            error: "Tu licencia está vencida. Renueva tu plan para volver a usar AgroBot IA.",
+            code: "LICENCIA_VENCIDA",
+            usage: quota,
+          },
+          403
+        );
+      }
+      if (reason === "cuota_excedida") {
+        return jsonResponse(
+          {
+            error: `Has alcanzado el límite mensual de ${quota?.limit ?? 150} consultas IA de tu plan. Tu cupo se renueva el 1.° del próximo mes.`,
+            code: "QUOTA_EXCEEDED",
+            usage: quota,
+          },
+          429
+        );
+      }
+      return jsonResponse(
+        { error: "No tienes acceso autorizado al servicio de IA.", code: "FORBIDDEN", usage: quota },
+        403
       );
     }
 
-    // Normalizar formato de contents para la API de Gemini
+    // 4. Obtener clave de Gemini
+    const apiKey = await getGeminiKey(serviceClient);
+    if (!apiKey) {
+      return jsonResponse({ error: "Servicio de IA no configurado en el servidor", code: "MISSING_KEY" }, 500);
+    }
+
+    // 5. Normalizar contents para la API de Gemini
     let formattedContents;
     if (typeof contents === "string") {
       formattedContents = [{ role: "user", parts: [{ text: contents }] }];
     } else if (Array.isArray(contents)) {
-      formattedContents = contents.map((c: any) => {
+      formattedContents = contents.slice(-14).map((c: any) => {
         if (c.parts) return c;
         return {
           role: c.role === "model" ? "model" : "user",
-          parts: [{ text: c.text ?? "" }]
+          parts: [{ text: String(c.text ?? "") }],
         };
       });
     } else {
       formattedContents = [contents];
     }
 
-    const payload: any = { contents: formattedContents };
+    const safeGenConfig: Record<string, unknown> = { ...generationConfig };
+    const reqMaxTokens = Number(safeGenConfig.maxOutputTokens);
+    safeGenConfig.maxOutputTokens =
+      Number.isFinite(reqMaxTokens) && reqMaxTokens > 0
+        ? Math.min(Math.round(reqMaxTokens), MAX_OUTPUT_TOKENS)
+        : 1000;
+
+    const payload: Record<string, unknown> = {
+      contents: formattedContents,
+      generationConfig: safeGenConfig,
+    };
 
     if (systemInstruction) {
       payload.system_instruction = {
-        parts: [{ text: String(systemInstruction) }]
+        parts: [{ text: String(systemInstruction) }],
       };
     }
 
-    if (generationConfig && Object.keys(generationConfig).length > 0) {
-      payload.generationConfig = generationConfig;
-    }
-
-    // Lista blanca de modelos permitidos (evita inyección en URL o abuso de modelos no autorizados)
+    // 6. Lista blanca + cadena de fallback real (evita 404/429/503)
     const ALLOWED_MODELS = new Set([
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
       "gemini-3.5-flash-lite",
       "gemini-3.6-flash",
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-2.0-flash"
     ]);
-    const requestedModel = typeof model === "string" && ALLOWED_MODELS.has(model)
-      ? model
-      : "gemini-3.5-flash-lite";
+    const primaryModel =
+      typeof model === "string" && ALLOWED_MODELS.has(model)
+        ? model
+        : "gemini-2.5-flash-lite";
 
-    // Función interna para llamar a Gemini con modelo específico
+    const fallbackChain = Array.from(
+      new Set([primaryModel, "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"])
+    );
+
     async function callGemini(selectedModel: string) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
-      const res = await fetch(url, {
+      return await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
-      return res;
     }
 
-    // Intentar con el modelo solicitado, con fallback automático a gemini-3.6-flash si hay saturación
-    let geminiRes = await callGemini(requestedModel);
+    let geminiRes: Response | null = null;
+    let usedModel = primaryModel;
 
-    if (!geminiRes.ok && (geminiRes.status === 503 || geminiRes.status === 429)) {
-      console.warn(`[gemini-ai] Modelo ${requestedModel} devolvió ${geminiRes.status}. Intentando fallback a gemini-3.6-flash...`);
-      geminiRes = await callGemini("gemini-3.6-flash");
+    for (const candidateModel of fallbackChain) {
+      usedModel = candidateModel;
+      geminiRes = await callGemini(candidateModel);
+      if (geminiRes.ok) break;
+      if (geminiRes.status === 404 || geminiRes.status === 429 || geminiRes.status === 503) {
+        console.warn(`[gemini-ai] Modelo ${candidateModel} devolvió ${geminiRes.status}. Probando siguiente fallback...`);
+        continue;
+      }
+      break;
+    }
+
+    if (!geminiRes) {
+      throw new Error("No se obtuvo respuesta de Gemini API");
     }
 
     const geminiData = await geminiRes.json();
@@ -156,16 +239,23 @@ serve(async (req: Request) => {
     const candidate = geminiData.candidates?.[0];
     const text = candidate?.content?.parts?.[0]?.text ?? "";
 
-    return new Response(
-      JSON.stringify({ text, candidates: geminiData.candidates }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    return jsonResponse(
+      {
+        text,
+        candidates: geminiData.candidates,
+        model: usedModel,
+        usage: {
+          plan: quota.plan,
+          used: quota.used,
+          limit: quota.limit,
+          remaining: quota.remaining,
+          periodo: quota.periodo,
+        },
+      },
+      200
     );
-
   } catch (err: any) {
-    console.error("[gemini-ai] ERROR:", err.message);
-    return new Response(
-      JSON.stringify({ error: err.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    console.error("[gemini-ai] ERROR:", err?.message || err);
+    return jsonResponse({ error: err?.message || "Error interno en servicio de IA" }, 500);
   }
 });

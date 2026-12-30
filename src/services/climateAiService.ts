@@ -410,7 +410,9 @@ export async function generarYGuardarAnalisisClimatico(
                         temperature: 0.2,
                         topP: 0.8,
                     },
-                    model: 'gemini-3.5-flash-lite',
+                    model: 'gemini-2.5-flash-lite',
+                    fincaId,
+                    step: 'climate',
                 }
             });
 
