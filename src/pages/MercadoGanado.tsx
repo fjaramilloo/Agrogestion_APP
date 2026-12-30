@@ -83,9 +83,10 @@ const REGIONS = [
 ];
 
 export default function MercadoGanado() {
-    const { fincaId, licenciaInfo } = useAuth();
+    const { fincaId, licenciaInfo, role, isSuperAdmin, vaqueroVerValoracion } = useAuth();
     const plan = licenciaInfo?.licencia || 'demo';
     const isMobile = useIsMobile();
+    const canViewValoracion = role !== 'vaquero' || isSuperAdmin || vaqueroVerValoracion;
 
     const [precios, setPrecios] = useState<PrecioBoletin[]>([]);
     const [animales, setAnimales] = useState<AnimalCategorizado[]>([]);
@@ -786,7 +787,8 @@ export default function MercadoGanado() {
                 </div>
             </div>
 
-            {/* SECCIÓN VALORACIÓN DE INVENTARIO VIVO (Premium) */}
+            {/* SECCIÓN VALORACIÓN DE INVENTARIO VIVO (Premium — oculta para vaquero salvo permiso del admin) */}
+            {canViewValoracion && (
             <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-card)', borderRadius: '16px', overflow: 'hidden' }}>
                 <div style={{ padding: '24px 28px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -878,6 +880,7 @@ export default function MercadoGanado() {
                     )}
                 </div>
             </div>
+            )}
 
             {/* === MODAL UPSELL === */}
             <dialog

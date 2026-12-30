@@ -798,3 +798,110 @@ dialog.settings-dialog::backdrop {
     min-width: 48px;
   }
 }
+
+/* --- Switch de permisos de trabajador / vaquero --- */
+.settings-permission-card {
+  margin-bottom: 24px;
+  padding: 16px;
+  border-radius: 12px;
+  background-color: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.settings-permission-title {
+  margin: 0 0 12px 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-switch-row {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.settings-switch-row:hover:not(:disabled) {
+  border-color: var(--primary);
+  background-color: var(--surface-subtle-hover);
+  transform: none;
+  box-shadow: none;
+}
+
+.settings-switch-row:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: 2px;
+}
+
+.settings-switch-row:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.settings-switch-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-switch-label {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 3px;
+}
+
+.settings-switch-desc {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.settings-switch-track {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  background-color: var(--border-strong);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+
+.settings-switch-track.is-on {
+  background-color: var(--primary);
+}
+
+.settings-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+}
+
+.settings-switch-track.is-on .settings-switch-thumb {
+  transform: translateX(20px);
+}

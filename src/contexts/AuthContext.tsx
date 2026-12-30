@@ -56,6 +56,8 @@ interface AuthState {
     loading: boolean;
     modoGanancia: ModoGanancia;
     setModoGanancia: (modo: ModoGanancia) => void;
+    vaqueroVerValoracion: boolean;
+    setVaqueroVerValoracion: (val: boolean) => void;
     signOut: () => Promise<void>;
     setFincaId: (id: string) => void;
     refreshFincas: () => Promise<void>;
@@ -123,7 +125,7 @@ const leerEstadoInicialSincrono = () => {
             const isVencida = isLicenciaExpirada(licRaw.licencia, licRaw.fechaVencimientoLicencia);
             lic = { ...licRaw, isVencida, isBloqueada: isVencida || licRaw.isSobrecupo };
         }
-        const extra = leerJSON<{ modoGanancia?: ModoGanancia; isSuperAdmin?: boolean }>(CACHE_EXTRA);
+        const extra = leerJSON<{ modoGanancia?: ModoGanancia; isSuperAdmin?: boolean; vaqueroVerValoracion?: boolean }>(CACHE_EXTRA);
 
         return {
             user: userLocal,
@@ -134,7 +136,8 @@ const leerEstadoInicialSincrono = () => {
             profile: perfil || null,
             isSuperAdmin: Boolean(extra?.isSuperAdmin),
             licenciaInfo: lic,
-            modoGanancia: (extra?.modoGanancia || 'GMP') as ModoGanancia
+            modoGanancia: (extra?.modoGanancia || 'GMP') as ModoGanancia,
+            vaqueroVerValoracion: Boolean(extra?.vaqueroVerValoracion)
         };
     } catch {
         return null;
@@ -153,6 +156,8 @@ const AuthContext = createContext<AuthState>({
     loading: true,
     modoGanancia: 'GMP',
     setModoGanancia: () => {},
+    vaqueroVerValoracion: false,
+    setVaqueroVerValoracion: () => {},
     signOut: async () => { },
     setFincaId: () => { },
     refreshFincas: async () => { },
@@ -171,6 +176,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [isSuperAdmin, setIsSuperAdmin] = useState(inicial?.isSuperAdmin ?? false);
     const [licenciaInfo, setLicenciaInfo] = useState<LicenciaInfo>(inicial?.licenciaInfo ?? defaultLicenciaInfo);
     const [modoGanancia, setModoGanancia] = useState<ModoGanancia>(inicial?.modoGanancia ?? 'GMP');
+    const [vaqueroVerValoracion, setVaqueroVerValoracionState] = useState<boolean>(inicial?.vaqueroVerValoracion ?? false);
+
+    const setVaqueroVerValoracion = (val: boolean) => {
+        setVaqueroVerValoracionState(val);
+        const prevExtra = leerJSON<any>(CACHE_EXTRA) || {};
+        guardarJSON(CACHE_EXTRA, { ...prevExtra, vaqueroVerValoracion: val });
+    };
     // Si ya había datos en el teléfono, loading arranca en FALSE desde el milisegundo cero (0 pantalla negra)
     const [loading, setLoading] = useState<boolean>(!inicial);
     // Usuario cuyos datos ya se cargaron: evita descargarlos otra vez en cada renovación de token
@@ -409,7 +421,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const [kpiRes, perfilRes, adminRes] = await Promise.all([
                     supabase
                         .from('configuracion_kpi')
-                        .select('modo_ganancia')
+                        .select('modo_ganancia, vaquero_ver_valoracion')
                         .eq('id_finca', validFinca.id_finca)
                         .single(),
                     supabase
@@ -429,6 +441,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (kpiRes.data?.modo_ganancia) {
                     setModoGanancia(kpiRes.data.modo_ganancia as ModoGanancia);
                 }
+                const nextVaqueroVal = Boolean(kpiRes.data?.vaquero_ver_valoracion);
+                if (!kpiRes.error) {
+                    setVaqueroVerValoracion(nextVaqueroVal);
+                }
 
                 if (perfilRes.data) {
                     const perfil = {
@@ -443,7 +459,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (!adminRes.error) setIsSuperAdmin(!!adminRes.data);
                 guardarJSON(CACHE_EXTRA, {
                     modoGanancia: (kpiRes.data?.modo_ganancia as ModoGanancia) || leerJSON<any>(CACHE_EXTRA)?.modoGanancia,
-                    isSuperAdmin: adminRes.error ? leerJSON<any>(CACHE_EXTRA)?.isSuperAdmin : !!adminRes.data
+                    isSuperAdmin: adminRes.error ? leerJSON<any>(CACHE_EXTRA)?.isSuperAdmin : !!adminRes.data,
+                    vaqueroVerValoracion: kpiRes.error ? Boolean(leerJSON<any>(CACHE_EXTRA)?.vaqueroVerValoracion) : nextVaqueroVal
                 });
             }
 
@@ -474,6 +491,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setRole(finca.rol);
             localStorage.setItem('lastFincaId', id);
             fetchLicenciaData(id);
+            void supabase
+                .from('configuracion_kpi')
+                .select('modo_ganancia, vaquero_ver_valoracion')
+                .eq('id_finca', id)
+                .single()
+                .then(({ data, error }) => {
+                    if (error || !data) return;
+                    if (data.modo_ganancia) setModoGanancia(data.modo_ganancia as ModoGanancia);
+                    setVaqueroVerValoracion(Boolean(data.vaquero_ver_valoracion));
+                });
         }
     };
 
@@ -509,6 +536,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             loading,
             modoGanancia,
             setModoGanancia,
+            vaqueroVerValoracion,
+            setVaqueroVerValoracion,
             signOut,
             setFincaId: handleSetFincaId,
             refreshFincas,

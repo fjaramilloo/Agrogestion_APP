@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Users, CheckSquare, Square, UserPlus } from 'lucide-react';
+import { Users, CheckSquare, Square, UserPlus, Shield } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
+import { useFeedback } from '../../contexts/UiFeedbackContext';
 
 interface SettingsUsersSectionProps {
     fincaId: string | null;
@@ -15,6 +17,9 @@ export default function SettingsUsersSection({
     loading,
     onSetLoading
 }: SettingsUsersSectionProps) {
+    const { vaqueroVerValoracion, setVaqueroVerValoracion } = useAuth();
+    const { toast } = useFeedback();
+    const [savingPermiso, setSavingPermiso] = useState(false);
     const [newUserEmail, setNewUserEmail] = useState('');
     const [newUserPass, setNewUserPass] = useState('');
     const [newUserNombre, setNewUserNombre] = useState('');
@@ -28,6 +33,42 @@ export default function SettingsUsersSection({
             setSelectedFincas([fincaId]);
         }
     }, [fincaId, selectedFincas.length]);
+
+    const handleToggleVaqueroValoracion = async () => {
+        if (!fincaId || savingPermiso) return;
+        const nextVal = !vaqueroVerValoracion;
+        setVaqueroVerValoracion(nextVal);
+        setSavingPermiso(true);
+        try {
+            const { data: existing } = await supabase
+                .from('configuracion_kpi')
+                .select('id_finca')
+                .eq('id_finca', fincaId)
+                .maybeSingle();
+
+            const { error } = existing
+                ? await supabase
+                    .from('configuracion_kpi')
+                    .update({ vaquero_ver_valoracion: nextVal })
+                    .eq('id_finca', fincaId)
+                : await supabase
+                    .from('configuracion_kpi')
+                    .insert({ id_finca: fincaId, vaquero_ver_valoracion: nextVal });
+
+            if (error) throw error;
+            toast(
+                nextVal
+                    ? 'Ahora los trabajadores (vaqueros) pueden ver la valoración del ganado.'
+                    : 'Valoración del ganado oculta para trabajadores (vaqueros).',
+                'success'
+            );
+        } catch (err: any) {
+            setVaqueroVerValoracion(!nextVal);
+            toast('No se pudo actualizar el permiso: ' + (err?.message || 'error de red'), 'error');
+        } finally {
+            setSavingPermiso(false);
+        }
+    };
 
     const toggleFincaSelection = (id: string) => {
         setSelectedFincas(prev =>
@@ -112,6 +153,38 @@ export default function SettingsUsersSection({
             <h2 id="settings-heading-usuarios" className="settings-section-heading">
                 <Users size={20} color="var(--primary)" aria-hidden="true" /> Gestión de Personal
             </h2>
+
+            {fincaId && (
+                <div className="settings-permission-card">
+                    <h3 className="settings-permission-title">
+                        <Shield size={16} color="var(--primary)" aria-hidden="true" />
+                        Permisos del Trabajador / Vaquero en esta finca
+                    </h3>
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={vaqueroVerValoracion}
+                        disabled={savingPermiso}
+                        onClick={handleToggleVaqueroValoracion}
+                        className="settings-switch-row"
+                    >
+                        <span className="settings-switch-copy">
+                            <span className="settings-switch-label">
+                                Permitir ver valoración patrimonial del ganado
+                            </span>
+                            <span className="settings-switch-desc">
+                                {vaqueroVerValoracion
+                                    ? 'Activado: los trabajadores pueden ver el valor estimado en pesos del hato en Mercado Ganadero.'
+                                    : 'Desactivado (recomendado): los trabajadores ven precios de referencia de subastas, pero no el valor total en pesos del hato.'}
+                            </span>
+                        </span>
+                        <span className={`settings-switch-track${vaqueroVerValoracion ? ' is-on' : ''}`} aria-hidden="true">
+                            <span className="settings-switch-thumb" />
+                        </span>
+                    </button>
+                </div>
+            )}
+
             <form onSubmit={handleCreateUser} aria-labelledby="settings-heading-usuarios">
                 <div className="settings-form-grid-wide" style={{ marginBottom: '20px' }}>
                     <div className="settings-field" style={{ gridColumn: '1 / -1' }}>
