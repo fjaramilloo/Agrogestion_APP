@@ -9,7 +9,10 @@ import {
     Scale,
     Activity,
     Download,
-    Loader2
+    Loader2,
+    ArrowUpDown,
+    ArrowUp,
+    ArrowDown
 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
@@ -21,6 +24,12 @@ import {
     type ModoGanancia
 } from '../../utils/ganancia';
 import { exportarDetallePotreradaPdf } from './potreradaDetailPdf';
+import {
+    compareByChapeta,
+    compareNumericMetric,
+    getNextSortConfig,
+    type AnimalSortConfig
+} from './animalSort';
 import type { PotreradaDetailData } from './types';
 
 interface PotreradaDetailModalProps {
@@ -57,38 +66,49 @@ export default function PotreradaDetailModal({
     onClose
 }: PotreradaDetailModalProps) {
     const { showAlert } = useFeedback();
-    const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>({
+    type DetailSortKey = 'numero_chapeta' | 'pesoActual' | 'pesoIngresoEtapa' | 'gmp';
+    const [sortConfig, setSortConfig] = useState<AnimalSortConfig<DetailSortKey>>({
         key: 'numero_chapeta',
         direction: 'asc'
     });
     const chartsRef = useRef<HTMLDivElement>(null);
     const [exportingPdf, setExportingPdf] = useState(false);
 
-    const handleSort = (key: string) => {
-        let direction: 'asc' | 'desc' = 'asc';
-        if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
-            direction = 'desc';
+    const handleSort = (key: DetailSortKey) => {
+        const defaultDir = key === 'numero_chapeta' ? 'asc' : 'desc';
+        setSortConfig(prev => getNextSortConfig(prev, key, defaultDir));
+    };
+
+    const renderSortIcon = (key: DetailSortKey, size = 13) => {
+        if (sortConfig.key !== key) {
+            return <ArrowUpDown size={size} aria-hidden="true" style={{ opacity: 0.45, flexShrink: 0 }} />;
         }
-        setSortConfig({ key, direction });
+        return sortConfig.direction === 'asc'
+            ? <ArrowUp size={size} aria-hidden="true" style={{ flexShrink: 0 }} />
+            : <ArrowDown size={size} aria-hidden="true" style={{ flexShrink: 0 }} />;
     };
 
     const sortedAnimals = useMemo(() => {
         if (!detailData?.animales) return [];
-        return [...detailData.animales].sort((a: any, b: any) => {
-            if (!sortConfig) return 0;
+        return [...detailData.animales].sort((a, b) => {
             const { key, direction } = sortConfig;
-            const valA = a[key];
-            const valB = b[key];
 
             if (key === 'numero_chapeta') {
-                return direction === 'asc'
-                    ? valA.localeCompare(valB, undefined, { numeric: true, sensitivity: 'base' })
-                    : valB.localeCompare(valA, undefined, { numeric: true, sensitivity: 'base' });
+                return compareByChapeta(a, b, direction);
             }
 
-            if (valA < valB) return direction === 'asc' ? -1 : 1;
-            if (valA > valB) return direction === 'asc' ? 1 : -1;
-            return 0;
+            let cmp = 0;
+            if (key === 'pesoActual') {
+                cmp = compareNumericMetric(a.pesoActual, b.pesoActual, direction, false);
+            } else if (key === 'pesoIngresoEtapa') {
+                cmp = compareNumericMetric(a.pesoIngresoEtapa, b.pesoIngresoEtapa, direction, false);
+            } else if (key === 'gmp') {
+                const gmpA = a.hasCalculatedGmp ? (a.gmp ?? null) : null;
+                const gmpB = b.hasCalculatedGmp ? (b.gmp ?? null) : null;
+                cmp = compareNumericMetric(gmpA, gmpB, direction, true);
+            }
+
+            return cmp !== 0 ? cmp : compareByChapeta(a, b, 'asc');
         });
     }, [detailData?.animales, sortConfig]);
 
@@ -139,8 +159,8 @@ export default function PotreradaDetailModal({
                     const promActual = validActual.length > 0 ? totalActual / validActual.length : 0;
 
                     const getGmpColor = (val: number) => resolveGmpColor(val, umbralMedio, umbralAlto);
-                    const getSortAria = (key: string): 'ascending' | 'descending' | undefined =>
-                        sortConfig?.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined;
+                    const getSortAria = (key: DetailSortKey): 'ascending' | 'descending' | 'none' =>
+                        sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
 
                     return (
                         <>
@@ -335,22 +355,25 @@ export default function PotreradaDetailModal({
                                         )}
 
                                         {sortedAnimals.length > 0 && (
-                                            <div className="potreradas-mobile-sort-bar" aria-label="Ordenar animales">
-                                                {[
+                                            <div className="potreradas-mobile-sort-bar" role="group" aria-label="Ordenar animales del lote">
+                                                <span className="potreradas-sort-label">Ordenar:</span>
+                                                {([
                                                     { key: 'numero_chapeta', label: 'Chapeta' },
                                                     { key: 'pesoActual', label: 'Peso actual' },
                                                     { key: 'pesoIngresoEtapa', label: 'Ingreso' },
                                                     { key: 'gmp', label: getModoLabel(modoGanancia) },
-                                                ].map(opt => {
-                                                    const active = sortConfig?.key === opt.key;
+                                                ] as { key: DetailSortKey; label: string }[]).map(opt => {
+                                                    const active = sortConfig.key === opt.key;
                                                     return (
                                                         <button
                                                             key={opt.key}
                                                             type="button"
+                                                            aria-pressed={active}
                                                             className={`potreradas-mobile-sort-chip${active ? ' is-active' : ''}`}
                                                             onClick={() => handleSort(opt.key)}
                                                         >
-                                                            {opt.label}{active ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}
+                                                            <span>{opt.label}</span>
+                                                            {renderSortIcon(opt.key, 14)}
                                                         </button>
                                                     );
                                                 })}
@@ -430,11 +453,9 @@ export default function PotreradaDetailModal({
                                             <thead>
                                                 <tr style={{ background: 'var(--surface-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
                                                     <th scope="col" aria-sort={getSortAria('numero_chapeta')}>
-                                                        <button type="button" onClick={() => handleSort('numero_chapeta')} className="potreradas-sort-btn">
+                                                        <button type="button" onClick={() => handleSort('numero_chapeta')} className={`potreradas-sort-btn${sortConfig.key === 'numero_chapeta' ? ' is-active' : ''}`}>
                                                             <span>CHAPETA</span>
-                                                            {sortConfig?.key === 'numero_chapeta' && (
-                                                                <span aria-hidden="true" style={{ fontSize: '0.6rem' }}>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>
-                                                            )}
+                                                            {renderSortIcon('numero_chapeta')}
                                                         </button>
                                                     </th>
                                                     <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontSize: '0.7rem', color: 'var(--text-muted)' }}>PROPIETARIO</th>
@@ -442,30 +463,24 @@ export default function PotreradaDetailModal({
                                                         <th scope="col" style={{ padding: '10px 12px', textAlign: 'center', fontSize: '0.7rem', color: 'var(--text-muted)' }}>PESO COMPRA</th>
                                                     )}
                                                     <th scope="col" aria-sort={getSortAria('pesoIngresoEtapa')}>
-                                                        <button type="button" onClick={() => handleSort('pesoIngresoEtapa')} className="potreradas-sort-btn potreradas-sort-btn--center">
+                                                        <button type="button" onClick={() => handleSort('pesoIngresoEtapa')} className={`potreradas-sort-btn potreradas-sort-btn--center${sortConfig.key === 'pesoIngresoEtapa' ? ' is-active' : ''}`}>
                                                             <span>PESO INGRESO</span>
-                                                            {sortConfig?.key === 'pesoIngresoEtapa' && (
-                                                                <span aria-hidden="true" style={{ fontSize: '0.6rem' }}>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>
-                                                            )}
+                                                            {renderSortIcon('pesoIngresoEtapa')}
                                                         </button>
                                                     </th>
                                                     <th scope="col" aria-sort={getSortAria('pesoActual')}>
-                                                        <button type="button" onClick={() => handleSort('pesoActual')} className="potreradas-sort-btn potreradas-sort-btn--center">
+                                                        <button type="button" onClick={() => handleSort('pesoActual')} className={`potreradas-sort-btn potreradas-sort-btn--center${sortConfig.key === 'pesoActual' ? ' is-active' : ''}`}>
                                                             <span>PESO ACTUAL</span>
-                                                            {sortConfig?.key === 'pesoActual' && (
-                                                                <span aria-hidden="true" style={{ fontSize: '0.6rem' }}>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>
-                                                            )}
+                                                            {renderSortIcon('pesoActual')}
                                                         </button>
                                                     </th>
                                                     {activeFechasColumnas.map(fecha => (
                                                         <th key={fecha} scope="col" style={{ padding: '10px 12px', textAlign: 'center', fontSize: '0.7rem', color: 'var(--text-muted)' }}>PESAJE {format(new Date(fecha + 'T12:00:00'), 'dd/MM/yy')}</th>
                                                     ))}
                                                     <th scope="col" aria-sort={getSortAria('gmp')}>
-                                                        <button type="button" onClick={() => handleSort('gmp')} className="potreradas-sort-btn potreradas-sort-btn--right">
+                                                        <button type="button" onClick={() => handleSort('gmp')} className={`potreradas-sort-btn potreradas-sort-btn--right${sortConfig.key === 'gmp' ? ' is-active' : ''}`}>
                                                             <span>{getModoLabel(modoGanancia)}</span>
-                                                            {sortConfig?.key === 'gmp' && (
-                                                                <span aria-hidden="true" style={{ fontSize: '0.6rem' }}>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>
-                                                            )}
+                                                            {renderSortIcon('gmp')}
                                                         </button>
                                                     </th>
                                                 </tr>

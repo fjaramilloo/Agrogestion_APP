@@ -6,7 +6,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConnection } from '../contexts/ConnectionContext';
 import { useFeedback } from '../contexts/UiFeedbackContext';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { Search, Skull, ArrowUpDown, X, Plus, BarChart2, Baby } from 'lucide-react';
+import { Search, Skull, ArrowUpDown, ArrowUp, ArrowDown, X, Plus, BarChart2, Baby } from 'lucide-react';
+import { compareByChapeta, compareNumericMetric } from './potreradas/animalSort';
 import PropietarioDashboardModal from '../components/PropietarioDashboardModal';
 import ModalUpsell from '../components/ModalUpsell';
 import { LicenseBlockedBanner } from '../components/LicenseBlockedBanner';
@@ -355,8 +356,25 @@ export default function Inventory() {
             setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
         } else {
             setSortBy(field);
-            setSortOrder(field === 'dias_pesaje' ? 'desc' : 'asc');
+            setSortOrder(field === 'dias_pesaje' || field === 'peso' ? 'desc' : 'asc');
         }
+    };
+
+    const getPesoActualAnimal = (animal: Animal): number | null => {
+        const ultimoP = animal.registros_pesaje?.[0];
+        const pesoBase = animal.peso_ingreso ?? animal.peso_compra ?? 0;
+        const tienePesajePosterior = Boolean(ultimoP && esPesajePosteriorAIngreso(ultimoP.fecha, animal.fecha_ingreso));
+        if (tienePesajePosterior && ultimoP && ultimoP.peso > 0) return Number(ultimoP.peso);
+        return pesoBase > 0 ? Number(pesoBase) : null;
+    };
+
+    const renderSortIcon = (field: string, size = 14) => {
+        if (sortBy !== field) {
+            return <ArrowUpDown size={size} aria-hidden="true" style={{ opacity: 0.4, flexShrink: 0 }} />;
+        }
+        return sortOrder === 'asc'
+            ? <ArrowUp size={size} aria-hidden="true" style={{ flexShrink: 0 }} />
+            : <ArrowDown size={size} aria-hidden="true" style={{ flexShrink: 0 }} />;
     };
 
     const handleAnimalUpdated = (animalId: string, patch: Partial<Animal>) => {
@@ -401,6 +419,10 @@ export default function Inventory() {
                 return matchesSearch && matchesEtapa && matchesPotrero && matchesPotrerada && matchesPropietario && matchesVencidos && matchesPerdida;
             })
             .sort((a, b) => {
+                if (sortBy === 'peso') {
+                    const cmp = compareNumericMetric(getPesoActualAnimal(a), getPesoActualAnimal(b), sortOrder, false);
+                    return cmp !== 0 ? cmp : compareByChapeta(a, b, 'asc');
+                }
                 let res = 0;
                 if (sortBy === 'chapeta') {
                     res = a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true });
@@ -668,9 +690,10 @@ export default function Inventory() {
             </div>
 
             {isMobile && !loading && sortedAndFilteredAnimals.length > 0 && (
-                <div className="inventory-mobile-sort-bar" aria-label="Ordenar animales">
+                <div className="inventory-mobile-sort-bar" role="group" aria-label="Ordenar animales">
                     {[
                         { col: 'dias_pesaje', label: 'Último Pesaje' },
+                        { col: 'peso', label: 'Peso actual' },
                         { col: 'chapeta', label: 'Chapeta' },
                         { col: 'propietario', label: 'Propietario' },
                     ].map(opt => {
@@ -679,10 +702,12 @@ export default function Inventory() {
                             <button
                                 key={opt.col}
                                 type="button"
+                                aria-pressed={active}
                                 className={`inventory-mobile-sort-chip${active ? ' is-active' : ''}`}
                                 onClick={() => handleSort(opt.col)}
                             >
-                                {opt.label}{active ? (sortOrder === 'asc' ? ' ↑' : ' ↓') : ''}
+                                <span>{opt.label}</span>
+                                {renderSortIcon(opt.col, 14)}
                             </button>
                         );
                     })}
@@ -693,25 +718,30 @@ export default function Inventory() {
                 <table className="inventory-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                     <thead>
                         <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                            <th scope="col" aria-sort={sortBy === 'chapeta' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined}>
-                                <button type="button" className="inventory-sort-btn" onClick={() => handleSort('chapeta')}>
+                            <th scope="col" aria-sort={sortBy === 'chapeta' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                                <button type="button" className={`inventory-sort-btn${sortBy === 'chapeta' ? ' is-active' : ''}`} onClick={() => handleSort('chapeta')}>
                                     <span>Chapeta</span>
-                                    <ArrowUpDown size={14} aria-hidden="true" opacity={sortBy === 'chapeta' ? 1 : 0.3} />
+                                    {renderSortIcon('chapeta')}
                                 </button>
                             </th>
-                            <th scope="col" aria-sort={sortBy === 'propietario' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined}>
-                                <button type="button" className="inventory-sort-btn" onClick={() => handleSort('propietario')}>
+                            <th scope="col" aria-sort={sortBy === 'propietario' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                                <button type="button" className={`inventory-sort-btn${sortBy === 'propietario' ? ' is-active' : ''}`} onClick={() => handleSort('propietario')}>
                                     <span>Propietario / Etapa</span>
-                                    <ArrowUpDown size={14} aria-hidden="true" opacity={sortBy === 'propietario' ? 1 : 0.3} />
+                                    {renderSortIcon('propietario')}
                                 </button>
                             </th>
-                            <th scope="col" aria-sort={sortBy === 'dias_pesaje' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : undefined}>
-                                <button type="button" className="inventory-sort-btn" onClick={() => handleSort('dias_pesaje')}>
+                            <th scope="col" aria-sort={sortBy === 'dias_pesaje' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                                <button type="button" className={`inventory-sort-btn${sortBy === 'dias_pesaje' ? ' is-active' : ''}`} onClick={() => handleSort('dias_pesaje')}>
                                     <span>Último Pesaje</span>
-                                    <ArrowUpDown size={14} aria-hidden="true" opacity={sortBy === 'dias_pesaje' ? 1 : 0.3} />
+                                    {renderSortIcon('dias_pesaje')}
                                 </button>
                             </th>
-                            <th scope="col" style={{ padding: '16px', color: 'var(--text-muted)' }}>Último Peso</th>
+                            <th scope="col" aria-sort={sortBy === 'peso' ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                                <button type="button" className={`inventory-sort-btn${sortBy === 'peso' ? ' is-active' : ''}`} onClick={() => handleSort('peso')}>
+                                    <span>Último Peso</span>
+                                    {renderSortIcon('peso')}
+                                </button>
+                            </th>
                             <th scope="col" style={{ padding: '16px', color: 'var(--text-muted)' }}>{getModoLabel(modoGanancia)} (Últ. / Hist.)</th>
                         </tr>
                     </thead>

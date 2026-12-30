@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, Search, Plus, Trash2, X } from 'lucide-react';
+import { Users, Search, Plus, Trash2, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getActivePotreroIdForPotrerada } from '../../utils/potreroHelpers';
@@ -10,6 +10,12 @@ import {
     resolverEtapaAlMoverALote,
     getMensajeMovimientoLoteNoPermitido,
 } from '../../utils/ganancia';
+import {
+    compareByChapeta,
+    compareNumericMetric,
+    getNextSortConfig,
+    type AnimalSortConfig
+} from './animalSort';
 import type { AnimalPotrero, Potrerada } from './types';
 
 interface PotreradaManageAnimalsModalProps {
@@ -38,6 +44,15 @@ export default function PotreradaManageAnimalsModal({
     const [filterPotreradaActual, setFilterPotreradaActual] = useState('');
     const [updatingAnimal, setUpdatingAnimal] = useState<string | null>(null);
     const [manageTab, setManageTab] = useState<'en-lote' | 'agregar'>('en-lote');
+    type ManageSortKey = 'numero_chapeta' | 'pesoActual';
+    const [sortEnLote, setSortEnLote] = useState<AnimalSortConfig<ManageSortKey>>({
+        key: 'numero_chapeta',
+        direction: 'asc',
+    });
+    const [sortAgregar, setSortAgregar] = useState<AnimalSortConfig<ManageSortKey>>({
+        key: 'numero_chapeta',
+        direction: 'asc',
+    });
 
     useEffect(() => {
         if (managingPotrerada) {
@@ -46,14 +61,31 @@ export default function PotreradaManageAnimalsModal({
             setSearchTermEnLote('');
             setFilterPropietario('');
             setFilterPotreradaActual('');
+            setSortEnLote({ key: 'numero_chapeta', direction: 'asc' });
+            setSortAgregar({ key: 'numero_chapeta', direction: 'asc' });
         }
     }, [managingPotrerada?.id]);
 
     if (!managingPotrerada) return null;
 
     const isAnimalActivo = (animal: AnimalPotrero) => animal.estado === 'activo';
-    const compareByChapeta = (a: AnimalPotrero, b: AnimalPotrero) =>
-        a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true, sensitivity: 'base' });
+    const sortAnimals = (list: AnimalPotrero[], config: AnimalSortConfig<ManageSortKey>) =>
+        list.slice().sort((a, b) => {
+            if (config.key === 'pesoActual') {
+                const cmp = compareNumericMetric(a.pesoActual, b.pesoActual, config.direction, false);
+                return cmp !== 0 ? cmp : compareByChapeta(a, b, 'asc');
+            }
+            return compareByChapeta(a, b, config.direction);
+        });
+
+    const renderSortIcon = (config: AnimalSortConfig<ManageSortKey>, key: ManageSortKey) => {
+        if (config.key !== key) {
+            return <ArrowUpDown size={13} aria-hidden="true" style={{ opacity: 0.5, flexShrink: 0 }} />;
+        }
+        return config.direction === 'asc'
+            ? <ArrowUp size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+            : <ArrowDown size={13} aria-hidden="true" style={{ flexShrink: 0 }} />;
+    };
 
     const handleAddAnimal = async (animalId: string) => {
         if (isBloqueado) {
@@ -144,16 +176,19 @@ export default function PotreradaManageAnimalsModal({
         }
     };
 
-    const filteredAnimalesFinca = animalesFinca.filter(a => {
-        const matchesSearch = a.numero_chapeta.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            a.nombre_propietario.toLowerCase().includes(searchTerm.toLowerCase());
-        const isNotAlreadyInThisPot = a.id_potrerada !== managingPotrerada.id;
-        const isActivo = isAnimalActivo(a);
-        const matchesPropietario = !filterPropietario || a.nombre_propietario === filterPropietario;
-        const matchesPotrerada = !filterPotreradaActual ||
-            (filterPotreradaActual === '__sin_lote__' ? !a.id_potrerada : a.potreradaNombre === filterPotreradaActual);
-        return matchesSearch && isNotAlreadyInThisPot && isActivo && matchesPropietario && matchesPotrerada;
-    }).sort(compareByChapeta);
+    const filteredAnimalesFinca = sortAnimals(
+        animalesFinca.filter(a => {
+            const matchesSearch = a.numero_chapeta.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                a.nombre_propietario.toLowerCase().includes(searchTerm.toLowerCase());
+            const isNotAlreadyInThisPot = a.id_potrerada !== managingPotrerada.id;
+            const isActivo = isAnimalActivo(a);
+            const matchesPropietario = !filterPropietario || a.nombre_propietario === filterPropietario;
+            const matchesPotrerada = !filterPotreradaActual ||
+                (filterPotreradaActual === '__sin_lote__' ? !a.id_potrerada : a.potreradaNombre === filterPotreradaActual);
+            return matchesSearch && isNotAlreadyInThisPot && isActivo && matchesPropietario && matchesPotrerada;
+        }),
+        sortAgregar
+    );
 
     const propietariosOptions = [...new Set(
         animalesFinca.filter(a => isAnimalActivo(a) && a.id_potrerada !== managingPotrerada.id)
@@ -165,9 +200,12 @@ export default function PotreradaManageAnimalsModal({
             .map(a => a.potreradaNombre || '')
     )].sort();
 
-    const animalesEnLote = animalesFinca.filter(
-        a => a.id_potrerada === managingPotrerada.id && isAnimalActivo(a)
-    ).sort(compareByChapeta);
+    const animalesEnLote = sortAnimals(
+        animalesFinca.filter(
+            a => a.id_potrerada === managingPotrerada.id && isAnimalActivo(a)
+        ),
+        sortEnLote
+    );
     const animalesEnLoteCount = animalesEnLote.length;
 
     return (
@@ -226,7 +264,7 @@ export default function PotreradaManageAnimalsModal({
                             </h3>
                         )}
 
-                        <search style={{ position: 'relative', marginBottom: '12px', display: 'block' }} role="search">
+                        <search style={{ position: 'relative', marginBottom: '10px', display: 'block' }} role="search">
                             <Search size={14} aria-hidden="true" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
                             <input
                                 type="search"
@@ -252,6 +290,30 @@ export default function PotreradaManageAnimalsModal({
                             )}
                         </search>
 
+                        {animalesEnLoteCount > 1 && (
+                            <div className="potreradas-sort-bar" role="group" aria-label="Ordenar animales en este lote">
+                                <span className="potreradas-sort-label">Ordenar:</span>
+                                <button
+                                    type="button"
+                                    aria-pressed={sortEnLote.key === 'numero_chapeta'}
+                                    className={`potreradas-sort-chip${sortEnLote.key === 'numero_chapeta' ? ' is-active' : ''}`}
+                                    onClick={() => setSortEnLote(prev => getNextSortConfig(prev, 'numero_chapeta', 'asc'))}
+                                >
+                                    <span>Chapeta</span>
+                                    {renderSortIcon(sortEnLote, 'numero_chapeta')}
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={sortEnLote.key === 'pesoActual'}
+                                    className={`potreradas-sort-chip${sortEnLote.key === 'pesoActual' ? ' is-active' : ''}`}
+                                    onClick={() => setSortEnLote(prev => getNextSortConfig(prev, 'pesoActual', 'desc'))}
+                                >
+                                    <span>Peso actual</span>
+                                    {renderSortIcon(sortEnLote, 'pesoActual')}
+                                </button>
+                            </div>
+                        )}
+
                         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             {(() => {
                                 const filtrados = animalesEnLote.filter(a =>
@@ -269,8 +331,13 @@ export default function PotreradaManageAnimalsModal({
 
                                 return filtrados.map(a => (
                                     <div key={a.id} className="glass-panel" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', background: 'var(--surface-subtle)' }}>
-                                        <div style={{ minWidth: 0 }}>
-                                            <div style={{ fontWeight: 'bold', fontSize: '0.95rem' }}>#{a.numero_chapeta}</div>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                <span style={{ fontWeight: 'bold', fontSize: '0.95rem' }}>#{a.numero_chapeta}</span>
+                                                <span className={`potreradas-animal-weight-badge${a.pesoActual > 0 ? '' : ' is-empty'}`}>
+                                                    {a.pesoActual > 0 ? `${Math.round(a.pesoActual)} kg` : 'Sin peso'}
+                                                </span>
+                                            </div>
                                             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nombre_propietario}</div>
                                         </div>
                                         <button
@@ -356,11 +423,40 @@ export default function PotreradaManageAnimalsModal({
                             </select>
                         </div>
 
+                        {filteredAnimalesFinca.length > 1 && (
+                            <div className="potreradas-sort-bar" role="group" aria-label="Ordenar animales disponibles para agregar">
+                                <span className="potreradas-sort-label">Ordenar:</span>
+                                <button
+                                    type="button"
+                                    aria-pressed={sortAgregar.key === 'numero_chapeta'}
+                                    className={`potreradas-sort-chip${sortAgregar.key === 'numero_chapeta' ? ' is-active' : ''}`}
+                                    onClick={() => setSortAgregar(prev => getNextSortConfig(prev, 'numero_chapeta', 'asc'))}
+                                >
+                                    <span>Chapeta</span>
+                                    {renderSortIcon(sortAgregar, 'numero_chapeta')}
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={sortAgregar.key === 'pesoActual'}
+                                    className={`potreradas-sort-chip${sortAgregar.key === 'pesoActual' ? ' is-active' : ''}`}
+                                    onClick={() => setSortAgregar(prev => getNextSortConfig(prev, 'pesoActual', 'desc'))}
+                                >
+                                    <span>Peso actual</span>
+                                    {renderSortIcon(sortAgregar, 'pesoActual')}
+                                </button>
+                            </div>
+                        )}
+
                         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                             {filteredAnimalesFinca.map(a => (
                                 <div key={a.id} className="glass-panel" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontWeight: 'bold', fontSize: '0.95rem' }}>#{a.numero_chapeta}</div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontWeight: 'bold', fontSize: '0.95rem' }}>#{a.numero_chapeta}</span>
+                                            <span className={`potreradas-animal-weight-badge${a.pesoActual > 0 ? '' : ' is-empty'}`}>
+                                                {a.pesoActual > 0 ? `${Math.round(a.pesoActual)} kg` : 'Sin peso'}
+                                            </span>
+                                        </div>
                                         <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                             {a.nombre_propietario}
                                         </div>

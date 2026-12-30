@@ -189,9 +189,16 @@
   font-weight: 700;
   text-transform: none;
   letter-spacing: normal;
+  display: inline-flex;
+  align-items: center;
   justify-content: flex-start;
-  gap: 4px;
+  gap: 6px;
+  cursor: pointer;
   box-shadow: none;
+}
+
+.inventory-sort-btn.is-active {
+  color: var(--primary-light);
 }
 
 .inventory-sort-btn:hover:not(:disabled) {
@@ -199,6 +206,11 @@
   color: var(--text-main);
   transform: none;
   box-shadow: none;
+}
+
+.inventory-sort-btn:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: -2px;
 }
 
 .inventory-table thead th:has(> .inventory-sort-btn) {
@@ -585,21 +597,32 @@
 
   .inventory-mobile-sort-bar {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
     overflow-x: auto;
-    padding-bottom: 10px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 10px;
+  }
+
+  .inventory-mobile-sort-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .inventory-mobile-sort-chip {
     flex: 0 0 auto;
     width: auto;
-    min-height: 40px;
-    padding: 6px 12px;
+    min-height: 44px;
+    padding: 8px 14px;
     border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     background: var(--surface-subtle);
     border: 1px solid var(--border-strong);
     color: var(--text-secondary);
-    font-size: 0.8rem;
+    font-size: 0.84rem;
     font-weight: 600;
     text-transform: none;
     letter-spacing: normal;
@@ -615,6 +638,11 @@
   .inventory-mobile-sort-chip:hover:not(:disabled) {
     transform: none;
     box-shadow: none;
+  }
+
+  .inventory-mobile-sort-chip:focus-visible {
+    outline: 2px solid var(--primary-light);
+    outline-offset: 2px;
   }
 
   /* --- 1. Lista principal de Inventario en tarjetas --- */

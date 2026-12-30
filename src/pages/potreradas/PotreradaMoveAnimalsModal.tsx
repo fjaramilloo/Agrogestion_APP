@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Users, Search, Loader2, X } from 'lucide-react';
+import { Users, Search, Loader2, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getLocalIsoDate, MIN_GANADO_DATE, getGanadoDateError } from '../../utils/dateUtils';
@@ -14,6 +14,12 @@ import {
     resolverEtapaAlMoverALote,
     getMensajeMovimientoLoteNoPermitido,
 } from '../../utils/ganancia';
+import {
+    compareByChapeta,
+    compareNumericMetric,
+    getNextSortConfig,
+    type AnimalSortConfig
+} from './animalSort';
 import type { Potrerada, PotreradaDetailData } from './types';
 
 interface PotreradaMoveAnimalsModalProps {
@@ -41,6 +47,23 @@ export default function PotreradaMoveAnimalsModal({
     const [movingAnimals, setMovingAnimals] = useState(false);
     const [searchMoveAnimals, setSearchMoveAnimals] = useState('');
     const [moveDate, setMoveDate] = useState(getLocalIsoDate());
+    const [sortConfig, setSortConfig] = useState<AnimalSortConfig<'numero_chapeta' | 'pesoActual'>>({
+        key: 'numero_chapeta',
+        direction: 'asc',
+    });
+
+    const handleSort = (key: 'numero_chapeta' | 'pesoActual') => {
+        setSortConfig(prev => getNextSortConfig(prev, key, key === 'numero_chapeta' ? 'asc' : 'desc'));
+    };
+
+    const renderSortIcon = (key: 'numero_chapeta' | 'pesoActual') => {
+        if (sortConfig.key !== key) {
+            return <ArrowUpDown size={13} aria-hidden="true" style={{ opacity: 0.5, flexShrink: 0 }} />;
+        }
+        return sortConfig.direction === 'asc'
+            ? <ArrowUp size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+            : <ArrowDown size={13} aria-hidden="true" style={{ flexShrink: 0 }} />;
+    };
 
     const currentLevel = STAGE_LEVELS[normalizeEtapa(detailData.potrerada.etapa)] || 0;
     const selectedTargetPot = potreradas.find(p => p.id === targetPotreradaId);
@@ -316,7 +339,7 @@ export default function PotreradaMoveAnimalsModal({
                             </button>
                         )}
                     </search>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: '600' }}>
                             Animales ({selectedAnimalsToMove.size} seleccionados)
                         </span>
@@ -340,6 +363,29 @@ export default function PotreradaMoveAnimalsModal({
                             {activeAnimales.length > 0 && selectedAnimalsToMove.size === activeAnimales.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
                         </button>
                     </div>
+                    {activeAnimales.length > 1 && (
+                        <div className="potreradas-sort-bar" role="group" aria-label="Ordenar animales para mover">
+                            <span className="potreradas-sort-label">Ordenar:</span>
+                            <button
+                                type="button"
+                                aria-pressed={sortConfig.key === 'numero_chapeta'}
+                                className={`potreradas-sort-chip${sortConfig.key === 'numero_chapeta' ? ' is-active' : ''}`}
+                                onClick={() => handleSort('numero_chapeta')}
+                            >
+                                <span>Chapeta</span>
+                                {renderSortIcon('numero_chapeta')}
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={sortConfig.key === 'pesoActual'}
+                                className={`potreradas-sort-chip${sortConfig.key === 'pesoActual' ? ' is-active' : ''}`}
+                                onClick={() => handleSort('pesoActual')}
+                            >
+                                <span>Peso actual</span>
+                                {renderSortIcon('pesoActual')}
+                            </button>
+                        </div>
+                    )}
                 </div>
                 <div style={{ flex: 1, maxHeight: isMobile ? undefined : '280px', overflowY: 'auto', padding: isMobile ? '0 16px 12px' : '0 24px 16px' }}>
                     {activeAnimales.length === 0 ? (
@@ -350,7 +396,13 @@ export default function PotreradaMoveAnimalsModal({
                         const term = searchMoveAnimals.toLowerCase().trim();
                         const filtered = activeAnimales
                             .slice()
-                            .sort((a, b) => a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true }))
+                            .sort((a, b) => {
+                                if (sortConfig.key === 'pesoActual') {
+                                    const cmp = compareNumericMetric(a.pesoActual, b.pesoActual, sortConfig.direction, false);
+                                    return cmp !== 0 ? cmp : compareByChapeta(a, b, 'asc');
+                                }
+                                return compareByChapeta(a, b, sortConfig.direction);
+                            })
                             .filter(a =>
                                 !term ||
                                 a.numero_chapeta.toLowerCase().includes(term) ||

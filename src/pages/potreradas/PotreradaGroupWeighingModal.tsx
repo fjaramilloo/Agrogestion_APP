@@ -1,11 +1,17 @@
 import { useState } from 'react';
-import { Scale, Save, X } from 'lucide-react';
+import { Scale, Save, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFeedback } from '../../contexts/UiFeedbackContext';
 import { getLocalIsoDate, MIN_GANADO_DATE, getGanadoDateError } from '../../utils/dateUtils';
 import { sanitizeDecimalInput, parseDecimalInput } from '../../utils/decimalInput';
 import { calcularDiasEntreFechas } from '../../utils/ganancia';
 import { recalcularHistorialPesajesAnimal } from '../../utils/gananciaRecalculator';
+import {
+    compareByChapeta,
+    compareNumericMetric,
+    getNextSortConfig,
+    type AnimalSortConfig
+} from './animalSort';
 import type { PotreradaDetailData } from './types';
 
 interface PotreradaGroupWeighingModalProps {
@@ -35,6 +41,27 @@ export default function PotreradaGroupWeighingModal({
     });
     const [savingWeighings, setSavingWeighings] = useState(false);
     const [weighingDate, setWeighingDate] = useState(getLocalIsoDate());
+    type WeighingSortKey = 'numero_chapeta' | 'pesoActual';
+    const [sortConfig, setSortConfig] = useState<AnimalSortConfig<WeighingSortKey>>({
+        key: 'numero_chapeta',
+        direction: 'asc',
+    });
+
+    const handleSort = (key: WeighingSortKey) => {
+        setSortConfig(prev => getNextSortConfig(prev, key, key === 'numero_chapeta' ? 'asc' : 'desc'));
+    };
+
+    const renderSortIcon = (key: WeighingSortKey) => {
+        if (sortConfig.key !== key) {
+            return <ArrowUpDown size={13} aria-hidden="true" style={{ opacity: 0.45, flexShrink: 0 }} />;
+        }
+        return sortConfig.direction === 'asc'
+            ? <ArrowUp size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+            : <ArrowDown size={13} aria-hidden="true" style={{ flexShrink: 0 }} />;
+    };
+
+    const getSortAria = (key: WeighingSortKey): 'ascending' | 'descending' | 'none' =>
+        sortConfig.key === key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : 'none';
 
     const handleSaveWeighings = async () => {
         const dateError = getGanadoDateError(weighingDate, 'La fecha del pesaje');
@@ -183,13 +210,46 @@ export default function PotreradaGroupWeighingModal({
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: 0, marginBottom: '12px' }}>
                         Ingresa el nuevo peso de cada animal. Puedes dejar en blanco los que no se pesaron.
                     </p>
+                    {isMobile && detailData.animales.filter(a => !a.estado || a.estado === 'activo').length > 1 && (
+                        <div className="potreradas-sort-bar" role="group" aria-label="Ordenar animales para pesaje">
+                            <span className="potreradas-sort-label">Ordenar:</span>
+                            <button
+                                type="button"
+                                aria-pressed={sortConfig.key === 'numero_chapeta'}
+                                className={`potreradas-sort-chip${sortConfig.key === 'numero_chapeta' ? ' is-active' : ''}`}
+                                onClick={() => handleSort('numero_chapeta')}
+                            >
+                                <span>Chapeta</span>
+                                {renderSortIcon('numero_chapeta')}
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={sortConfig.key === 'pesoActual'}
+                                className={`potreradas-sort-chip${sortConfig.key === 'pesoActual' ? ' is-active' : ''}`}
+                                onClick={() => handleSort('pesoActual')}
+                            >
+                                <span>Peso actual</span>
+                                {renderSortIcon('pesoActual')}
+                            </button>
+                        </div>
+                    )}
                     <div className="potreradas-weighing-wrap" style={{ background: 'var(--surface-inset)', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
                         <table className="potreradas-weighing-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <thead>
                                 <tr style={{ background: 'var(--surface-subtle)', borderBottom: '1px solid var(--border-subtle)' }}>
-                                    <th scope="col" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '25%' }}>Chapeta</th>
+                                    <th scope="col" aria-sort={getSortAria('numero_chapeta')} style={{ width: '25%' }}>
+                                        <button type="button" onClick={() => handleSort('numero_chapeta')} className={`potreradas-sort-btn${sortConfig.key === 'numero_chapeta' ? ' is-active' : ''}`} style={{ padding: '10px 16px' }}>
+                                            <span>Chapeta</span>
+                                            {renderSortIcon('numero_chapeta')}
+                                        </button>
+                                    </th>
                                     <th scope="col" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '25%' }}>Propietario</th>
-                                    <th scope="col" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '25%' }}>Peso Actual</th>
+                                    <th scope="col" aria-sort={getSortAria('pesoActual')} style={{ width: '25%' }}>
+                                        <button type="button" onClick={() => handleSort('pesoActual')} className={`potreradas-sort-btn${sortConfig.key === 'pesoActual' ? ' is-active' : ''}`} style={{ padding: '10px 16px' }}>
+                                            <span>Peso Actual</span>
+                                            {renderSortIcon('pesoActual')}
+                                        </button>
+                                    </th>
                                     <th scope="col" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '25%' }}>Nuevo Peso (kg)</th>
                                 </tr>
                             </thead>
@@ -197,7 +257,13 @@ export default function PotreradaGroupWeighingModal({
                                 {detailData.animales
                                     .filter(a => !a.estado || a.estado === 'activo')
                                     .slice()
-                                    .sort((a, b) => a.numero_chapeta.localeCompare(b.numero_chapeta, undefined, { numeric: true, sensitivity: 'base' }))
+                                    .sort((a, b) => {
+                                        if (sortConfig.key === 'pesoActual') {
+                                            const cmp = compareNumericMetric(a.pesoActual, b.pesoActual, sortConfig.direction, false);
+                                            return cmp !== 0 ? cmp : compareByChapeta(a, b, 'asc');
+                                        }
+                                        return compareByChapeta(a, b, sortConfig.direction);
+                                    })
                                     .map((a, idx) => {
                                         const newVal = weighingData[a.id] ?? '';
                                         const parsedNewVal = parseDecimalInput(newVal);

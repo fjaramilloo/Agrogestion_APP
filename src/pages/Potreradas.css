@@ -313,8 +313,11 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
   justify-content: flex-start;
-  gap: 4px;
+  gap: 5px;
+  cursor: pointer;
   box-shadow: none;
 }
 
@@ -326,6 +329,10 @@
   justify-content: flex-end;
 }
 
+.potreradas-sort-btn.is-active {
+  color: var(--primary-light);
+}
+
 .potreradas-sort-btn:hover:not(:disabled) {
   background-color: var(--surface-subtle);
   color: var(--text-main);
@@ -333,8 +340,92 @@
   box-shadow: none;
 }
 
-.potreradas-detail-table thead th:has(> .potreradas-sort-btn) {
+.potreradas-sort-btn:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: -2px;
+}
+
+.potreradas-detail-table thead th:has(> .potreradas-sort-btn),
+.potreradas-weighing-table thead th:has(> .potreradas-sort-btn) {
   padding: 0;
+}
+
+/* --- Barra compacta de ordenamiento (PC y móvil para listas tipo tarjeta) --- */
+.potreradas-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.potreradas-sort-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.potreradas-sort-chip {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.potreradas-sort-chip:hover:not(:disabled) {
+  background: var(--surface-subtle-hover);
+  color: var(--text-main);
+  transform: none;
+  box-shadow: none;
+}
+
+.potreradas-sort-chip.is-active {
+  background: var(--primary-soft-bg);
+  border-color: var(--primary-light);
+  color: var(--primary-light);
+}
+
+.potreradas-sort-chip:focus-visible {
+  outline: 2px solid var(--primary-light);
+  outline-offset: 2px;
+}
+
+.potreradas-animal-weight-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary-light);
+  background: var(--primary-soft-bg);
+  border: 1px solid var(--primary-soft-border, rgba(16, 185, 129, 0.28));
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.potreradas-animal-weight-badge.is-empty {
+  color: var(--text-muted);
+  background: var(--surface-inset);
+  border-color: var(--border-subtle);
+  font-weight: 500;
 }
 
 .potreradas-weighing-meta {
@@ -704,39 +795,62 @@
     font-weight: 600;
   }
 
-  .potreradas-mobile-sort-bar {
+  .potreradas-mobile-sort-bar,
+  .potreradas-sort-bar {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 8px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 8px;
     margin-bottom: 8px;
   }
 
-  .potreradas-mobile-sort-chip {
+  .potreradas-mobile-sort-bar::-webkit-scrollbar,
+  .potreradas-sort-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .potreradas-mobile-sort-chip,
+  .potreradas-sort-chip {
     flex: 0 0 auto;
     width: auto;
-    min-height: 38px;
-    padding: 6px 12px;
+    min-height: 44px;
+    padding: 8px 14px;
     border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     background: var(--surface-subtle);
     border: 1px solid var(--border-strong);
     color: var(--text-secondary);
-    font-size: 0.78rem;
+    font-size: 0.84rem;
     font-weight: 600;
     text-transform: none;
     letter-spacing: normal;
     box-shadow: none;
   }
 
-  .potreradas-mobile-sort-chip.is-active {
+  .potreradas-mobile-sort-chip.is-active,
+  .potreradas-sort-chip.is-active {
     background: var(--primary-soft-bg);
     border-color: var(--primary-light);
     color: var(--primary-light);
   }
 
-  .potreradas-mobile-sort-chip:hover:not(:disabled) {
+  .potreradas-mobile-sort-chip:hover:not(:disabled),
+  .potreradas-sort-chip:hover:not(:disabled) {
     transform: none;
     box-shadow: none;
+  }
+
+  .potreradas-mobile-sort-chip:focus-visible,
+  .potreradas-sort-chip:focus-visible {
+    outline: 2px solid var(--primary-light);
+    outline-offset: 2px;
   }
 
   .potreradas-animal-cards {
