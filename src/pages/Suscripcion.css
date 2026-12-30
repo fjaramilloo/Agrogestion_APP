@@ -303,9 +303,9 @@ html[data-theme="light"] .suscripcion-current-plan-badge {
 
 .suscripcion-periodo-pills {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     width: 100%;
-    max-width: 480px;
+    max-width: 380px;
     background: var(--surface-inset);
     border: 1px solid var(--border-subtle);
     border-radius: 14px;

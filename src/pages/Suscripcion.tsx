@@ -9,7 +9,7 @@ import {
 import { CowIcon } from '../components/CowIcon';
 import './Suscripcion.css';
 
-type Periodicidad = 'mensual' | 'semestral' | 'anual';
+type Periodicidad = 'semestral' | 'anual';
 
 export default function Suscripcion() {
     const { licenciaInfo } = useAuth();
@@ -46,7 +46,7 @@ export default function Suscripcion() {
         if (actionType === 'mejora') textAction = 'mejora (upgrade)';
         if (actionType === 'disminucion') textAction = 'disminución (downgrade)';
 
-        const periodoStr = periodo === 'mensual' ? 'Mensual' : periodo === 'semestral' ? 'Semestral' : 'Anual';
+        const periodoStr = periodo === 'semestral' ? 'Semestral' : 'Anual';
         const detallePeriodo = planNombre.toLowerCase().includes('demo')
             ? 'Modalidad: Gratuito siempre'
             : `Periodicidad: ${periodoStr}${totalTexto ? ` (${totalTexto})` : ''}`;
@@ -59,7 +59,7 @@ export default function Suscripcion() {
         'Plan Finca / Hacienda (Premium)',
         'renovar',
         periodicidad,
-        periodicidad === 'mensual' ? '$80.000 - $180.000 COP/mes' : periodicidad === 'semestral' ? '$420.000 - $990.000 COP' : '$720.000 - $1.800.000 COP'
+        periodicidad === 'semestral' ? '$420.000 - $990.000 COP' : '$720.000 - $1.800.000 COP'
     );
 
     const getProgressColor = () => {
@@ -70,48 +70,35 @@ export default function Suscripcion() {
 
     const pricingData: Record<string, Record<Periodicidad, { precio: string; subprecio: string; totalTexto: string; ahorroTag?: string }>> = {
         demo: {
-            mensual: { precio: 'Gratis', subprecio: 'Prueba sin límite de tiempo', totalTexto: 'Gratis', ahorroTag: undefined },
             semestral: { precio: 'Gratis', subprecio: 'Prueba sin límite de tiempo', totalTexto: 'Gratis', ahorroTag: undefined },
             anual: { precio: 'Gratis', subprecio: 'Prueba sin límite de tiempo', totalTexto: 'Gratis', ahorroTag: undefined },
         },
         finca: {
-            mensual: {
-                precio: '$80.000 / mes',
-                subprecio: '$80.000 COP cobro mensual',
-                totalTexto: '$80.000 COP mensual',
-                ahorroTag: undefined
-            },
             semestral: {
                 precio: '$70.000 / mes',
                 subprecio: '$420.000 COP cobro cada 6 meses',
                 totalTexto: '$420.000 COP semestral',
-                ahorroTag: 'Ahorras $60.000'
+                ahorroTag: 'Pago cada 6 meses'
             },
             anual: {
                 precio: '$60.000 / mes',
                 subprecio: '$720.000 COP cobro anual',
                 totalTexto: '$720.000 COP anual',
-                ahorroTag: 'Ahorras $240.000 (25% OFF)'
+                ahorroTag: 'Ahorras $120.000 al año'
             }
         },
         premium: {
-            mensual: {
-                precio: '$180.000 / mes',
-                subprecio: '$180.000 COP cobro mensual',
-                totalTexto: '$180.000 COP mensual',
-                ahorroTag: undefined
-            },
             semestral: {
                 precio: '$165.000 / mes',
                 subprecio: '$990.000 COP cobro cada 6 meses',
                 totalTexto: '$990.000 COP semestral',
-                ahorroTag: 'Ahorras $90.000'
+                ahorroTag: 'Pago cada 6 meses'
             },
             anual: {
                 precio: '$150.000 / mes',
                 subprecio: '$1.800.000 COP cobro anual',
                 totalTexto: '$1.800.000 COP anual',
-                ahorroTag: 'Ahorras $360.000 (16% OFF)'
+                ahorroTag: 'Ahorras $180.000 al año'
             }
         }
     };
@@ -132,7 +119,8 @@ export default function Suscripcion() {
                 'Carga de plano KMZ/KML (Vista previa de potreros y áreas)',
                 'Precios de mercado (Nivel Nacional)',
                 'Pesaje y control de pastoreo',
-                'Reportes zootécnicos básicos'
+                'Reportes zootécnicos básicos',
+                'Uso autogestionado con guías (sin soporte personalizado)'
             ]
         },
         {
@@ -366,26 +354,15 @@ export default function Suscripcion() {
                 </p>
             </div>
 
-            {/* Selector de Periodicidad: 3 columnas responsivas sin desbordamiento */}
+            {/* Selector de Periodicidad: 2 columnas responsivas */}
             <div className="suscripcion-periodo-wrapper">
                 <div className="suscripcion-periodo-pills">
-                    <button
-                        type="button"
-                        onClick={() => setPeriodicidad('mensual')}
-                        className={`suscripcion-periodo-btn ${periodicidad === 'mensual' ? 'active' : ''}`}
-                    >
-                        <span>Mensual</span>
-                    </button>
-
                     <button
                         type="button"
                         onClick={() => setPeriodicidad('semestral')}
                         className={`suscripcion-periodo-btn ${periodicidad === 'semestral' ? 'active' : ''}`}
                     >
                         <span>Semestral</span>
-                        <span className="suscripcion-periodo-badge semestral">
-                            Ahorro
-                        </span>
                     </button>
 
                     <button
@@ -395,7 +372,7 @@ export default function Suscripcion() {
                     >
                         <span>Anual</span>
                         <span className="suscripcion-periodo-badge anual">
-                            Hasta 25% OFF
+                            Mejor precio
                         </span>
                     </button>
                 </div>
@@ -540,7 +517,7 @@ export default function Suscripcion() {
                     <div className="suscripcion-step-item">
                         <div className="suscripcion-step-num">1</div>
                         <div className="suscripcion-step-title">Selecciona tu plan</div>
-                        <div className="suscripcion-step-desc">Elige entre el Plan Finca (500 animales) o Hacienda/Premium (Ilimitado), en modalidad mensual, semestral o anual.</div>
+                        <div className="suscripcion-step-desc">Elige entre el Plan Finca (500 animales) o Hacienda/Premium (Ilimitado), en modalidad semestral o anual.</div>
                     </div>
 
                     <div className="suscripcion-step-item">
@@ -555,6 +532,10 @@ export default function Suscripcion() {
                         <div className="suscripcion-step-desc">Envíanos el soporte por WhatsApp indicando el nombre de tu empresa u organización.</div>
                     </div>
                 </div>
+
+                <p className="suscripcion-activacion-desc" style={{ marginTop: '12px', fontSize: '0.84rem' }}>
+                    <strong>Nota sobre migración de datos:</strong> si necesitas cargar historiales previos de pesajes o compras, este servicio se cotiza aparte a partir de los archivos de Excel o libretas que nos suministres (no incluye pesaje ni levantamiento en campo).
+                </p>
 
                 <div>
                     <a

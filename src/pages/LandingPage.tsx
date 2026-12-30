@@ -61,9 +61,9 @@ const APP_SCHEMA = {
   url: 'https://www.appagrogestion.com',
   description: 'Software ganadero para Colombia especializado en ceba, levante y ganado en participación. Control de inventario bovino, pesaje offline con ganancia diaria de peso (GDP), rotación de potreros con mapas satelitales KMZ/KML, aforos de pasturas, liquidación con mermas, referencias de subastas (Sugaberrío, Subastar, Suganar, Central Ganadera) y pluviometría.',
   offers: [
-    { '@type': 'Offer', name: 'Plan Demo', price: '0', priceCurrency: 'COP', description: 'Gratis hasta 40 animales activos' },
-    { '@type': 'Offer', name: 'Plan Finca', price: '80000', priceCurrency: 'COP', description: 'Hasta 500 animales activos, desde $80.000/mes' },
-    { '@type': 'Offer', name: 'Plan Hacienda', price: '180000', priceCurrency: 'COP', description: 'Animales ilimitados, desde $180.000/mes' },
+    { '@type': 'Offer', name: 'Plan Demo', price: '0', priceCurrency: 'COP', description: 'Gratis hasta 40 animales activos (sin soporte humano)' },
+    { '@type': 'Offer', name: 'Plan Finca', price: '720000', priceCurrency: 'COP', description: 'Hasta 500 animales activos, $420.000 semestral o $720.000 anual ($60.000/mes)' },
+    { '@type': 'Offer', name: 'Plan Hacienda', price: '1800000', priceCurrency: 'COP', description: 'Animales ilimitados, $990.000 semestral o $1.800.000 anual ($150.000/mes)' },
   ],
   featureList: [
     'Control de inventario bovino, crías al pie y trazabilidad individual por chapeta',
@@ -86,7 +86,7 @@ const APP_SCHEMA = {
   },
 };
 
-type Periodicidad = 'mensual' | 'semestral' | 'anual';
+type Periodicidad = 'semestral' | 'anual';
 
 const LeafIcon = () => (
   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#60ad5e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -125,6 +125,7 @@ const planes = [
       'Precios de referencia (Nivel Nacional)',
       'Pesaje offline y control de pastoreo',
       'Reportes zootécnicos básicos',
+      'Uso autogestionado con guías (sin soporte personalizado)',
     ],
   },
   {
@@ -174,19 +175,16 @@ const planes = [
 
 const pricingData: Record<string, Record<Periodicidad, { precio: string; subprecio: string; ahorroTag?: string }>> = {
   demo: {
-    mensual: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
     semestral: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
     anual: { precio: 'Gratis', subprecio: 'Siempre, sin límite de tiempo' },
   },
   finca: {
-    mensual: { precio: '$80.000', subprecio: '$/mes cobro mensual' },
-    semestral: { precio: '$70.000', subprecio: '$/mes - $420.000 cobro semestral', ahorroTag: 'Ahorras $60.000' },
-    anual: { precio: '$60.000', subprecio: '$/mes - $720.000 cobro anual', ahorroTag: 'Ahorras $240.000 - 25% OFF' },
+    semestral: { precio: '$70.000', subprecio: '$/mes - $420.000 cobro semestral', ahorroTag: 'Pago cada 6 meses' },
+    anual: { precio: '$60.000', subprecio: '$/mes - $720.000 cobro anual', ahorroTag: 'Ahorras $120.000 al año' },
   },
   premium: {
-    mensual: { precio: '$180.000', subprecio: '$/mes cobro mensual' },
-    semestral: { precio: '$165.000', subprecio: '$/mes - $990.000 cobro semestral', ahorroTag: 'Ahorras $90.000' },
-    anual: { precio: '$150.000', subprecio: '$/mes - $1.800.000 cobro anual', ahorroTag: 'Ahorras $360.000 - 16% OFF' },
+    semestral: { precio: '$165.000', subprecio: '$/mes - $990.000 cobro semestral', ahorroTag: 'Pago cada 6 meses' },
+    anual: { precio: '$150.000', subprecio: '$/mes - $1.800.000 cobro anual', ahorroTag: 'Ahorras $180.000 al año' },
   },
 };
 
@@ -475,7 +473,7 @@ export default function LandingPage() {
 
           <div className="lp-periodo-wrapper">
             <div className="lp-periodo-pills">
-              {(['mensual', 'semestral', 'anual'] as Periodicidad[]).map((p) => (
+              {(['semestral', 'anual'] as Periodicidad[]).map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -483,8 +481,7 @@ export default function LandingPage() {
                   onClick={() => setPeriodicidad(p)}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
-                  {p === 'semestral' && <span className="lp-periodo-badge">Ahorro</span>}
-                  {p === 'anual' && <span className="lp-periodo-badge anual">Hasta 25% OFF</span>}
+                  {p === 'anual' && <span className="lp-periodo-badge anual">Mejor precio</span>}
                 </button>
               ))}
             </div>
@@ -554,7 +551,7 @@ export default function LandingPage() {
               <div className="lp-step">
                 <div className="lp-step-num">1</div>
                 <div className="lp-step-title">Selecciona tu plan</div>
-                <div className="lp-step-desc">Plan Finca (500 animales) o Hacienda (Ilimitado), en modalidad mensual, semestral o anual.</div>
+                <div className="lp-step-desc">Plan Finca (500 animales) o Hacienda (Ilimitado), en modalidad semestral o anual.</div>
               </div>
               <div className="lp-step">
                 <div className="lp-step-num">2</div>
@@ -567,6 +564,9 @@ export default function LandingPage() {
                 <div className="lp-step-desc">Envía el soporte por WhatsApp con el nombre de tu organización y tu plan se activa el mismo día.</div>
               </div>
             </div>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '14px', marginBottom: '18px', lineHeight: 1.5 }}>
+              <strong>Nota sobre carga de información:</strong> la licencia te permite cargar tu inventario directamente en la app. Si requieres servicio de migración histórica (pesajes, compras o limpieza de datos), se cotiza aparte a partir de los archivos de Excel o libretas que nos entregues; no incluye pesaje ni levantamiento en campo.
+            </p>
             <a
               href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent('Hola, quiero activar mi plan en AgroGestión. ¿Me puede indicar las cuentas para el pago?')}`}
               target="_blank"
